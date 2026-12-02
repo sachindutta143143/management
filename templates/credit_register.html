@@ -356,7 +356,7 @@
   
     #tableBody tr.print-hidden{display:none!important}
     @media print{
-      @page{size:A4 landscape;margin:12mm}
+      @page{size:A4 landscape;margin:20mm 16mm 16mm 16mm}
       body{background:#fff!important;color:#111!important}
       header,.dashboard,.toolbar,.help,#message,.total-line{display:none!important}
       main{padding:0!important}
@@ -364,7 +364,7 @@
       table{width:100%!important;min-width:0!important;font-size:7px!important;table-layout:auto!important}
       th,td{padding:3px 2px!important;font-size:7px!important;white-space:normal!important}
       thead{display:table-header-group}
-      tr{page-break-inside:avoid}
+      tr{page-break-inside:avoid} thead th:nth-child(n+14),tbody td:nth-child(n+14){display:none!important}
       #tableBody tr.print-hidden{display:none!important}
     }
 </style>

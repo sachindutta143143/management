@@ -14,7 +14,7 @@ col.rownum{width:46px}col.date{width:110px}col.customer{width:165px}col.address{
 thead th{position:sticky;top:0;z-index:2;background:#596575;color:#fff;border:1px solid #3e4856;padding:9px 6px;text-align:center;font-weight:700}thead th:first-child{background:#d8dde4;color:#344054}tbody th{position:sticky;left:0;z-index:1;background:#e6e9ee;color:#475467;border:1px solid var(--line);font-weight:400;text-align:center}td{border:1px solid var(--line);padding:0;height:34px;background:#fff}tbody tr:nth-child(even) td:nth-child(odd){background:#f0f1f3}tbody td:nth-child(2),tbody td:nth-child(4),tbody td:nth-child(6),tbody td:nth-child(8),tbody td:nth-child(10),tbody td:nth-child(12){background:#e2e5e9}
 input,select{font:13px Calibri,Arial,sans-serif;width:100%;height:33px;border:0;outline:0;background:transparent;padding:6px 7px;color:#17202a}input:focus,select:focus{background:#fffbe6;box-shadow:inset 0 0 0 2px #2185d0}input.num{text-align:right}input[readonly]{color:#263548;font-weight:600;background:#edf0f2}tfoot td{background:#dce4df;font-weight:700;padding:8px;text-align:right;border:1px solid var(--line)}tfoot td:first-child{text-align:left}.empty{display:none;padding:18px;text-align:center;color:#667085}
 @media print{
- @page{size:A4 landscape;margin:12mm}
+ @page{size:A4 landscape;margin:20mm 16mm 16mm 16mm}
  html,body{width:auto!important;height:auto!important;margin:0!important;padding:0!important;background:#fff!important;color:#111!important;overflow:visible!important}
  .topbar,.toolbar,.info{display:none!important}
  #printHeading{display:block!important;text-align:center;font-size:15px;font-weight:700;margin:0 0 8mm;padding:0 0 3mm;border-bottom:1px solid #777}
@@ -57,48 +57,60 @@ function updateSummary(){let t=0,q=0;tbody.querySelectorAll('tr').forEach(tr=>{t
 function renumber(){[...tbody.children].forEach((tr,i)=>{tr.querySelector('th').textContent=i+1;});}
 function sortRows(){const rows=[...tbody.children];rows.sort((a,b)=>dateKey(b.querySelector('[data-field="date"]').value)-dateKey(a.querySelector('[data-field="date"]').value));rows.forEach(r=>tbody.appendChild(r));renumber();}
 function filterRows(){const q=document.getElementById('searchInput').value.trim().toLowerCase();let shown=0;[...tbody.children].forEach(tr=>{const match=!q||fields.some(f=>tr.querySelector(`[data-field="${f}"]`).value.toLowerCase().includes(q));tr.style.display=match?'':'none';if(match)shown++;});document.getElementById('emptyMsg').style.display=shown?'none':'block';document.getElementById('searchHint').textContent=q?`${shown} matching entr${shown===1?'y':'ies'} found`:'Live search — type anything; no search button needed. Latest Sale Date appears first.';renumber();}
-let saveTimer=null, lastSnapshot='', localWritePending=false, lastUserActivity=Date.now(), saveChain=Promise.resolve();
+let saveTimer=null, lastSnapshot='', localWritePending=false, lastUserActivity=Date.now(), saveChain=Promise.resolve(), retryTimer=null;
 function markActivity(){lastUserActivity=Date.now();}
 function collectRows(){return [...tbody.children].map(tr=>Object.fromEntries(fields.map(f=>[f,tr.querySelector(`[data-field="${f}"]`).value])));}
+function setSyncStatus(message,ok=false){const el=document.getElementById('searchHint');el.textContent=message;el.style.color=ok?'#126b35':'#9a3412';}
 async function saveNow(){
- const data=collectRows(); const snapshot=JSON.stringify(data);
+ const data=collectRows();const snapshot=JSON.stringify(data);
  try{localStorage.setItem('machineSalesDetail',snapshot);}catch(_){}
  if(snapshot===lastSnapshot)return;
  localWritePending=true;
  saveChain=saveChain.then(async()=>{
-  const response=await fetch('/api/data/machine_sales_details',{method:'PUT',headers:{'Content-Type':'application/json'},body:snapshot});
-  if(!response.ok)throw new Error('Database save failed: '+response.status);
-  lastSnapshot=snapshot;
-  document.getElementById('searchHint').textContent='Saved to shared database.';
+  const response=await fetch('/api/data/machine_sales_details',{method:'PUT',headers:{'Content-Type':'application/json'},body:snapshot,cache:'no-store'});
+  if(!response.ok)throw new Error('HTTP '+response.status+' '+(await response.text()).slice(0,160));
+  const result=await response.json();if(!result.ok)throw new Error('Server did not confirm save');
+  lastSnapshot=snapshot;setSyncStatus('✓ Connected — saved to shared database.',true);
  }).catch(e=>{
-  document.getElementById('searchHint').textContent='Server unavailable — local copy saved; waiting to sync.';
+  setSyncStatus('⚠ Database sync failed ('+e.message+'). Local copy kept; retrying…');
+  clearTimeout(retryTimer);retryTimer=setTimeout(()=>{if(navigator.onLine)saveNow();},5000);
  }).finally(()=>{localWritePending=false;});
  await saveChain;
 }
-function save(){markActivity();clearTimeout(saveTimer);saveTimer=setTimeout(saveNow,600);}
+function save(){markActivity();clearTimeout(saveTimer);saveTimer=setTimeout(saveNow,700);}
+async function checkDatabase(){
+ const r=await fetch('/health',{cache:'no-store'});
+ if(!r.ok)throw new Error('Health check HTTP '+r.status);
+ const h=await r.json();if(h.database!=='connected')throw new Error('Database is not connected');
+ return h;
+}
 async function load(initial=true){
  try{
+  await checkDatabase();
   const response=await fetch('/api/data/machine_sales_details',{cache:'no-store'});
-  if(!response.ok)throw new Error('Shared database read failed: '+response.status);
-  const saved=await response.json();if(!Array.isArray(saved))throw new Error('Invalid data');
+  if(!response.ok)throw new Error('Read HTTP '+response.status);
+  const saved=await response.json();if(!Array.isArray(saved))throw new Error('Invalid server data');
   const snapshot=JSON.stringify(saved);
+  let local=[];try{local=JSON.parse(localStorage.getItem('machineSalesDetail')||'[]')}catch(_){}
+  if(initial&&saved.length===0&&Array.isArray(local)&&local.some(d=>fields.some(f=>String(d[f]??'').trim()))){
+    setSyncStatus('Server is empty. Restoring this device’s saved records to shared database…');
+    tbody.innerHTML='';local.forEach(d=>originalAddRow(d,false));sortRows();filterRows();updateSummary();
+    lastSnapshot='';await saveNow();return;
+  }
   const busy=tbody.contains(document.activeElement)||(Date.now()-lastUserActivity<20000);
   if(initial||(!busy&&!localWritePending&&snapshot!==lastSnapshot)){
-   tbody.innerHTML='';
-   saved.forEach(d=>originalAddRow(d,false));
-   if(!saved.length)originalAddRow({},false);
-   sortRows();filterRows();updateSummary();
-   lastSnapshot=snapshot;
+   tbody.innerHTML='';saved.forEach(d=>originalAddRow(d,false));if(!saved.length)originalAddRow({},false);
+   sortRows();filterRows();updateSummary();lastSnapshot=snapshot;
    try{localStorage.setItem('machineSalesDetail',snapshot);}catch(_){}
-   document.getElementById('searchHint').textContent=initial?'Loaded from shared database.':'Updated from another device.';
   }
+  setSyncStatus('✓ Database connected — '+saved.length+' records loaded.',true);
  }catch(e){
   if(initial){
    let local=[];try{local=JSON.parse(localStorage.getItem('machineSalesDetail')||'[]')}catch(_){}
    tbody.innerHTML='';if(Array.isArray(local)&&local.length)local.forEach(d=>originalAddRow(d,false));else originalAddRow({},false);
    sortRows();filterRows();updateSummary();
-   document.getElementById('searchHint').textContent='Shared database unavailable — showing this device’s saved copy.';
   }
+  setSyncStatus('⚠ Database not connected: '+e.message+'. Showing local copy; sync will retry.');
  }
 }
 function exportCSV(){const lines=[labels,...[...tbody.children].map(tr=>fields.map(f=>tr.querySelector(`[data-field="${f}"]`).value))];const csv=lines.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Machine_Sales_Detail.csv';a.click();URL.revokeObjectURL(a.href);}
@@ -126,5 +138,5 @@ const originalAddRow=addRow;addRow=function(data={}){const tr=originalAddRow(dat
 load(true);
 document.addEventListener('input',markActivity,true);
 document.addEventListener('click',markActivity,true);
-setInterval(()=>{if(document.visibilityState==='visible'&&!localWritePending&&Date.now()-lastUserActivity>20000)load(false);},4000);
+setInterval(()=>{if(document.visibilityState==='visible'&&!localWritePending&&Date.now()-lastUserActivity>8000)load(false);},8000);window.addEventListener('online',()=>{load(false);if(lastSnapshot!==JSON.stringify(collectRows()))saveNow();});
 </script></body></html>
