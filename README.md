@@ -4,7 +4,8 @@
 - `templates/product.html` — original product & price list, split into its own file; saves to PostgreSQL API.
 - `templates/credit_register.html` — original credit/supply register, split into its own file; saves to PostgreSQL API.
 - `templates/quotation.html` — original quotation, separate file.
-- `templates/others.html` — separate Others register with flexible multiline fields, PostgreSQL-backed.\n- `templates/customers.html` — new flexible customer manager (add/edit/delete/search).
+- `templates/machine_sales_details.html` — Machine Sales Details register with live search, SL-range printing, Excel import/export, and PostgreSQL-backed sync.
+- `templates/others.html` — legacy Others template/data retained only for historical data safety; its page route is no longer exposed.\n- `templates/customers.html` — new flexible customer manager (add/edit/delete/search).
 - `templates/index.html` — dashboard navigation; add future modules here.
 - `app.py` — Flask routes + PostgreSQL JSON data API + customer CRUD.
 
@@ -36,7 +37,7 @@
 ## Auto-save
 - Product & Price List: edits and row additions/deletions auto-save after a short pause.
 - Credit / Supply Register: existing automatic database save remains enabled.
-- Others: each typed change auto-saves to the shared database after a short pause.
+- Machine Sales Details: each typed change auto-saves to the shared database after a short pause.
 - Quotation: form fields and editable text auto-save to the shared database; a local browser draft is also kept.
 - Customers: once a customer name is entered, changes auto-save to the shared database; an incomplete draft is kept locally until a name is entered.
 
@@ -89,3 +90,11 @@ Verify the database connection by opening `/health` on the deployed site. Config
 
 ## Cross-device shared data
 See `CROSS_DEVICE_SYNC_SETUP.txt`. Every device must open the same Railway URL, and the web service must have `DATABASE_URL` linked to the Railway PostgreSQL service. All business modules save to the shared server database; refresh/reopen another device to load the latest data.
+
+
+## Machine Sales Details
+- Dashboard navigation now opens Machine Sales Details instead of Others.
+- Machine Sales Details stores records in the dedicated `machine_sales_details` PostgreSQL table through `/api/data/machine_sales_details`.
+- Search is live; printing supports all rows or an SL range in A4 landscape.
+- The legacy Others database table and route are retained to avoid deleting historic records.
+- Credit / Supply Register now includes live search and SL-range / print-all controls.

@@ -43,7 +43,7 @@ def prevent_stale_shared_data(response):
     """Always fetch app pages and API data from the server, not an old device cache."""
     if request.path.startswith("/api/") or request.path in {
         "/", "/product", "/credit", "/quotation", "/customers",
-        "/installments", "/backup", "/others", "/health",
+        "/installments", "/backup", "/machine-sales", "/health",
         "/api/database/status",
     }:
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
@@ -86,11 +86,17 @@ class InstallmentRegisterData(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     payload = db.Column(db.JSON, nullable=False, default=list)
 
+class MachineSalesDetailData(db.Model):
+    __tablename__ = "machine_sales_details"
+    id = db.Column(db.Integer, primary_key=True)
+    payload = db.Column(db.JSON, nullable=False, default=list)
+
 SECTION_MODELS = {
     "product_list": ProductListData,
     "others_register": OthersRegisterData,
     "quotation_data": QuotationData,
     "installment_register": InstallmentRegisterData,
+    "machine_sales_details": MachineSalesDetailData,
 }
 
 class Customer(db.Model):
@@ -195,9 +201,9 @@ def backup_page():
     return serve_page("backup.html")
 
 
-@app.get("/others")
-def others_page():
-    return serve_page("others.html")
+@app.get("/machine-sales")
+def machine_sales_page():
+    return serve_page("machine_sales_details.html")
 
 
 @app.get("/manifest.webmanifest")
