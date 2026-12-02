@@ -98,3 +98,11 @@ See `CROSS_DEVICE_SYNC_SETUP.txt`. Every device must open the same Railway URL, 
 - Search is live; printing supports all rows or an SL range in A4 landscape.
 - The legacy Others database table and route are retained to avoid deleting historic records.
 - Credit / Supply Register now includes live search and SL-range / print-all controls.
+
+
+## Machine Sales Details — print, row delete, and shared sync improvements
+- Machine Sales Details uses the same shared JSON API pattern as Credit/Supply and refreshes shared data every 4 seconds when the page is idle.
+- Saves are debounced and serialized to avoid overlapping database writes while typing.
+- A per-row Delete button is available in the Action column.
+- Print uses A4 landscape with page margins, repeated table headings, fixed column widths, wrapped cell content, and hidden action controls.
+- Print SL Range prints only the selected row numbers; Print All prints every row.
