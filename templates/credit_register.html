@@ -1973,3 +1973,48 @@
 </html>
 
 
+
+<!-- Final print margin and Excel-style column separators -->
+<style id="credit-register-print-margin-and-grid-final">
+@media print {
+  @page { size: A4 landscape; margin: 5mm 11mm 5mm 11mm; }
+  html, body { margin:0!important; padding:0!important; }
+  body.credit-register-printing main {
+    width:100%!important; max-width:275mm!important;
+    margin:0 auto!important; padding:0!important;
+  }
+  body.credit-register-printing .table-container {
+    width:100%!important; max-width:275mm!important;
+    margin:0 auto!important; padding:0!important;
+    border:1px solid #222!important; box-sizing:border-box!important;
+  }
+  body.credit-register-printing #registerTable,
+  body.credit-register-printing .table-container table {
+    width:100%!important; max-width:100%!important;
+    margin:0 auto!important; border-collapse:collapse!important;
+    table-layout:fixed!important; border:1px solid #222!important;
+  }
+  /* Keep clear Excel-like vertical separators through the header and data. */
+  body.credit-register-printing #registerTable th,
+  body.credit-register-printing #registerTable td,
+  body.credit-register-printing .table-container table th,
+  body.credit-register-printing .table-container table td {
+    border-left:1px solid #333!important;
+    border-right:1px solid #333!important;
+    box-sizing:border-box!important;
+  }
+  /* Clear horizontal row rules, while avoiding extra doubled borders. */
+  body.credit-register-printing #registerTable thead th,
+  body.credit-register-printing .table-container table thead th {
+    border-top:1px solid #333!important;
+    border-bottom:1px solid #333!important;
+  }
+  body.credit-register-printing #tableBody td {
+    border-top:0!important;
+    border-bottom:1px solid #777!important;
+  }
+  body.credit-register-printing #tableBody tr:last-child td {
+    border-bottom:1px solid #333!important;
+  }
+}
+</style>
