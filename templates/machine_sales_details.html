@@ -12,7 +12,7 @@ button{border:1px solid #d0d5dd;background:#fff;color:#253247;padding:8px 12px;b
 #printHeading{display:none}.sheet-wrap{margin:0 12px 18px;background:white;border:1px solid #aeb7c2;overflow:auto;max-height:calc(100vh - 190px);box-shadow:0 2px 8px #00000012}table{border-collapse:collapse;min-width:1750px;width:100%;table-layout:fixed}
 col.rownum{width:46px}col.date{width:110px}col.customer{width:165px}col.address{width:220px}col.contact{width:145px}col.items{width:170px}col.serial{width:175px}col.rate{width:95px}col.qty{width:65px}col.total{width:110px}col.payment{width:130px}col.bill{width:170px}col.remarks{width:230px}
 thead th{position:sticky;top:0;z-index:2;background:#596575;color:#fff;border:1px solid #3e4856;padding:9px 6px;text-align:center;font-weight:700}thead th:first-child{background:#d8dde4;color:#344054}tbody th{position:sticky;left:0;z-index:1;background:#e6e9ee;color:#475467;border:1px solid var(--line);font-weight:400;text-align:center}td{border:1px solid var(--line);padding:0;height:34px;background:#fff}tbody tr:nth-child(even) td:nth-child(odd){background:#f0f1f3}tbody td:nth-child(2),tbody td:nth-child(4),tbody td:nth-child(6),tbody td:nth-child(8),tbody td:nth-child(10),tbody td:nth-child(12){background:#e2e5e9}
-input,select{font:13px Calibri,Arial,sans-serif;width:100%;height:33px;border:0;outline:0;background:transparent;padding:6px 7px;color:#17202a}input:focus,select:focus{background:#fffbe6;box-shadow:inset 0 0 0 2px #2185d0}input.num{text-align:right}input[readonly]{color:#263548;font-weight:600;background:#edf0f2}tfoot td{background:#dce4df;font-weight:700;padding:8px;text-align:right;border:1px solid var(--line)}tfoot td:first-child{text-align:left}.empty{display:none;padding:18px;text-align:center;color:#667085}
+input,select,textarea{font:13px Calibri,Arial,sans-serif;width:100%;height:33px;border:0;outline:0;background:transparent;padding:6px 7px;color:#17202a}textarea{min-height:68px;height:68px;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.35}input:focus,select:focus,textarea:focus{background:#fffbe6;box-shadow:inset 0 0 0 2px #2185d0}input.num{text-align:right}input[readonly]{color:#263548;font-weight:600;background:#edf0f2}tfoot td{background:#dce4df;font-weight:700;padding:8px;text-align:right;border:1px solid var(--line)}tfoot td:first-child{text-align:left}.empty{display:none;padding:18px;text-align:center;color:#667085}
 @media print{
  @page{size:A4 landscape;margin:8mm 8mm 8mm 8mm}
  html,body{width:auto!important;height:auto!important;margin:0!important;padding:0!important;background:#fff!important;color:#111!important;overflow:visible!important}
@@ -26,7 +26,7 @@ input,select{font:13px Calibri,Arial,sans-serif;width:100%;height:33px;border:0;
  thead th{position:static!important;background:#e8edf3!important;color:#111!important;border:1px solid #555!important;padding:5px 3px!important;font-size:8.5px!important;white-space:normal!important}
  tbody th,td{position:static!important;border:1px solid #777!important;padding:3px 3px!important;height:auto!important;min-height:0!important;font-size:8.5px!important;line-height:1.2!important;vertical-align:middle!important;overflow-wrap:anywhere!important;word-break:normal!important}
  tbody th{background:#f1f1f1!important;color:#111!important}
- td input{display:block!important;width:100%!important;max-width:100%!important;height:auto!important;min-height:17px!important;padding:1px!important;margin:0!important;border:0!important;box-shadow:none!important;background:transparent!important;color:#111!important;font:8.5px/1.2 Calibri,Arial,sans-serif!important;white-space:normal!important;overflow-wrap:anywhere!important}
+ td input,td textarea{display:block!important;width:100%!important;max-width:100%!important;height:auto!important;min-height:17px!important;padding:1px!important;margin:0!important;border:0!important;box-shadow:none!important;background:transparent!important;color:#111!important;font:8.5px/1.2 Calibri,Arial,sans-serif!important;white-space:pre-wrap!important;overflow:visible!important;overflow-wrap:anywhere!important}
  td.no-print,th.no-print{display:none!important}
  tfoot{display:table-row-group}tfoot td{padding:4px!important;border:1px solid #555!important;font-size:8px!important}
  tr{page-break-inside:avoid!important;break-inside:avoid!important}
@@ -104,14 +104,18 @@ const labels=['Date','Customer','Address','Contact No.','Items','MC S.L.','Rate'
 const tbody=document.getElementById('rows');
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function today(){const d=new Date();return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear();}
+function excelSerialToDate(value){const n=Number(value);if(!Number.isFinite(n)||n<1||n>100000||String(value).trim()==='')return value;const d=new Date(Date.UTC(1899,11,30)+Math.floor(n)*86400000);return String(d.getUTCDate()).padStart(2,'0')+'/'+String(d.getUTCMonth()+1).padStart(2,'0')+'/'+d.getUTCFullYear();}
+function normalizeSaleDate(value){let s=String(value??'').trim();if(/^\d+(?:\.0+)?$/.test(s))return excelSerialToDate(s);let m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return `${m[3]}/${m[2]}/${m[1]}`;return s;}
+function dateToISO(value){const s=normalizeSaleDate(value);let m=s.match(/^(\d{2})[\/-](\d{2})[\/-](\d{4})$/);if(m)return `${m[3]}-${m[2]}-${m[1]}`;m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?`${m[1]}-${m[2]}-${m[3]}`:s;}
+function canonicalRows(rows){return rows.map(row=>({...row,date:dateToISO(row.date)}));}
 function dateKey(s){s=String(s||'').trim();let m=s.match(/^(\d{2})[\/-](\d{2})[\/-](\d{4})$/);if(m){const d=+m[1],mo=+m[2],y=+m[3],dt=new Date(y,mo-1,d);return dt.getFullYear()===y&&dt.getMonth()===mo-1&&dt.getDate()===d?dt.getTime():0;}m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);if(m){const y=+m[1],mo=+m[2],d=+m[3],dt=new Date(y,mo-1,d);return dt.getFullYear()===y&&dt.getMonth()===mo-1&&dt.getDate()===d?dt.getTime():0;}return 0;}
 let editMode=true;
 function addRows(n){for(let i=0;i<n;i++)addRow({},false);save();filterRows();}
-function toggleEdit(){editMode=!editMode;document.getElementById("editToggle").textContent="Edit: "+(editMode?"ON":"OFF");tbody.querySelectorAll("input,select").forEach(el=>{if(el.dataset.field!=="total")el.disabled=!editMode;});}
+function toggleEdit(){editMode=!editMode;document.getElementById("editToggle").textContent="Edit: "+(editMode?"ON":"OFF");tbody.querySelectorAll("input,select,textarea").forEach(el=>{if(el.dataset.field!=="total")el.disabled=!editMode;});}
 function applyEditMode(tr){tr.querySelectorAll("input,select").forEach(el=>{if(el.dataset.field!=="total")el.disabled=!editMode;});}
-function addRow(data={},toTop=true){const tr=document.createElement('tr');let cells='<th></th>';fields.forEach(f=>{let value=data[f]??'';if(f==='total')cells+=`<td><input class="num" data-field="${f}" value="${esc(value)}" readonly></td>`;else if(f==='payment')cells+=`<td><input data-field="${f}" placeholder="Type payment (e.g. Paid, Due, ₹5000)" value="${esc(value)}"></td>`;else cells+=`<td><input ${['rate','qty'].includes(f)?'class="num"':''} data-field="${f}" ${f==='date'?'placeholder="DDMMYYYY (e.g. 02122026)"':''} value="${esc(value)}"></td>`;});cells+='<td class="no-print" style="text-align:center"><button type="button" class="delete-row" title="Delete this row" aria-label="Delete this row">×</button></td>';tr.innerHTML=cells;if(toTop)tbody.prepend(tr);else tbody.appendChild(tr);
+function addRow(data={},toTop=true){const tr=document.createElement('tr');let cells='<th></th>';fields.forEach(f=>{let value=data[f]??'';if(f==='date')value=normalizeSaleDate(value);if(f==='total')cells+=`<td><input class="num" data-field="${f}" value="${esc(value)}" readonly></td>`;else if(f==='payment')cells+=`<td><input data-field="${f}" placeholder="Type payment (e.g. Paid, Due, ₹5000)" value="${esc(value)}"></td>`;else if(f==='remarks')cells+=`<td><textarea rows="3" data-field="${f}" placeholder="Write 2–3 lines...">${esc(value)}</textarea></td>`;else cells+=`<td><input ${['rate','qty'].includes(f)?'class="num"':''} data-field="${f}" ${f==='date'?'placeholder="DDMMYYYY (e.g. 02122026)"':''} value="${esc(value)}"></td>`;});cells+='<td class="no-print" style="text-align:center"><button type="button" class="delete-row" title="Delete this row" aria-label="Delete this row">×</button></td>';tr.innerHTML=cells;if(toTop)tbody.prepend(tr);else tbody.appendChild(tr);
 tr.querySelector('.delete-row').addEventListener('click',()=>{if(!confirm('Delete this machine sales row?'))return;tr.remove();renumber();updateSummary();save();filterRows();});
-tr.querySelectorAll('input,select').forEach(el=>{el.addEventListener('input',()=>{if(el.dataset.field==='date'){const digits=el.value.replace(/\D/g,'').slice(0,8);if(digits.length===8)el.value=digits.slice(0,2)+'/'+digits.slice(2,4)+'/'+digits.slice(4,8);}calc(tr);save();if(el.dataset.field!=='date')filterRows();});if(el.dataset.field==='date'){const reorder=()=>{sortRows();save();filterRows();};el.addEventListener('change',reorder);el.addEventListener('blur',reorder);}});calc(tr);applyEditMode(tr);renumber();return tr;}
+tr.querySelectorAll('input,select,textarea').forEach(el=>{el.addEventListener('input',()=>{if(el.dataset.field==='date'){const digits=el.value.replace(/\D/g,'').slice(0,8);if(digits.length===8)el.value=digits.slice(0,2)+'/'+digits.slice(2,4)+'/'+digits.slice(4,8);}calc(tr);save();if(el.dataset.field!=='date')filterRows();});if(el.dataset.field==='date'){const reorder=()=>{sortRows();save();filterRows();};el.addEventListener('change',reorder);el.addEventListener('blur',reorder);}});calc(tr);applyEditMode(tr);renumber();return tr;}
 function num(v){const x=parseFloat(String(v).replace(/,/g,''));return Number.isFinite(x)?x:0}function fmt(v){return v.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}
 function calc(tr){const get=f=>tr.querySelector(`[data-field="${f}"]`);get('total').value=fmt(num(get('rate').value)*num(get('qty').value));updateSummary();}
 function updateSummary(){let t=0,q=0;tbody.querySelectorAll('tr').forEach(tr=>{t+=num(tr.querySelector('[data-field="total"]').value);q+=num(tr.querySelector('[data-field="qty"]').value)});document.getElementById('sumQty').textContent=q;document.getElementById('sumTotal').textContent=fmt(t);}
@@ -123,7 +127,7 @@ function markActivity(){lastUserActivity=Date.now();}
 function collectRows(){return [...tbody.children].map(tr=>Object.fromEntries(fields.map(f=>[f,tr.querySelector(`[data-field="${f}"]`).value])));}
 function setSyncStatus(message,ok=false){const el=document.getElementById('searchHint');el.textContent=message;el.style.color=ok?'#126b35':'#9a3412';}
 async function saveNow(){
- const data=collectRows();const snapshot=JSON.stringify(data);
+ const data=canonicalRows(collectRows());const snapshot=JSON.stringify(data);
  try{localStorage.setItem('machineSalesDetail',snapshot);}catch(_){}
  if(snapshot===lastSnapshot)return;
  localWritePending=true;
@@ -151,7 +155,7 @@ async function load(initial=true){
   const response=await fetch('/api/data/machine_sales_details',{cache:'no-store'});
   if(!response.ok)throw new Error('Read HTTP '+response.status);
   const saved=await response.json();if(!Array.isArray(saved))throw new Error('Invalid server data');
-  const snapshot=JSON.stringify(saved);
+  const normalizedSaved=saved.map(d=>({...d,date:normalizeSaleDate(d.date)}));const snapshot=JSON.stringify(canonicalRows(normalizedSaved));
   let local=[];try{local=JSON.parse(localStorage.getItem('machineSalesDetail')||'[]')}catch(_){}
   if(initial&&saved.length===0&&Array.isArray(local)&&local.some(d=>fields.some(f=>String(d[f]??'').trim()))){
     setSyncStatus('Server is empty. Restoring this device’s saved records to shared database…');
@@ -160,9 +164,10 @@ async function load(initial=true){
   }
   const busy=tbody.contains(document.activeElement)||(Date.now()-lastUserActivity<20000);
   if(initial||(!busy&&!localWritePending&&snapshot!==lastSnapshot)){
-   tbody.innerHTML='';saved.forEach(d=>originalAddRow(d,false));if(!saved.length)originalAddRow({},false);
+   tbody.innerHTML='';normalizedSaved.forEach(d=>originalAddRow(d,false));if(!saved.length)originalAddRow({},false);
    sortRows();filterRows();updateSummary();lastSnapshot=snapshot;
    try{localStorage.setItem('machineSalesDetail',snapshot);}catch(_){}
+   if(JSON.stringify(saved)!==snapshot)saveNow();
   }
   setSyncStatus('✓ Database connected — '+saved.length+' records loaded.',true);
  }catch(e){
@@ -209,3 +214,12 @@ document.addEventListener('input',markActivity,true);
 document.addEventListener('click',markActivity,true);
 setInterval(()=>{if(document.visibilityState==='visible'&&!localWritePending&&Date.now()-lastUserActivity>8000)load(false);},8000);window.addEventListener('online',()=>{load(false);if(lastSnapshot!==JSON.stringify(collectRows()))saveNow();});
 </script></body></html>
+
+<style id="machine-sales-remarks-and-date-fix">
+#salesTable td textarea[data-field="remarks"]{display:block;width:100%;min-height:68px;height:68px;resize:vertical;padding:6px 7px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.35}
+@media print{
+ @page{size:A4 landscape;margin:5mm 12mm 5mm 12mm}
+ #salesTable td textarea[data-field="remarks"]{height:auto!important;min-height:16px!important;resize:none!important;padding:0!important;white-space:pre-wrap!important;overflow:visible!important}
+ #salesTable td input,#salesTable td textarea{white-space:pre-wrap!important;overflow-wrap:anywhere!important}
+}
+</style>
