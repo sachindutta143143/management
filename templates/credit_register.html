@@ -480,6 +480,50 @@
 }
 </style>
 
+
+<style id="credit-register-print-authoritative">
+@media print {
+  @page { size: A4 landscape; margin: 12mm 11mm 12mm 11mm; }
+  html, body { width:100%!important; min-height:0!important; margin:0!important; padding:0!important; background:#fff!important; }
+  body.credit-register-printing { display:block!important; }
+  body.credit-register-printing > * { visibility:hidden!important; }
+  body.credit-register-printing main,
+  body.credit-register-printing main .table-container,
+  body.credit-register-printing main .table-container table { visibility:visible!important; }
+  body.credit-register-printing main { display:block!important; width:100%!important; max-width:273mm!important; margin:0 auto!important; padding:0!important; }
+  body.credit-register-printing main > *:not(.table-container) { display:none!important; }
+  body.credit-register-printing .table-container { display:block!important; width:100%!important; max-width:273mm!important; margin:0 auto!important; padding:0!important; overflow:visible!important; max-height:none!important; border:1px solid #222!important; box-sizing:border-box!important; }
+  body.credit-register-printing #registerTable,
+  body.credit-register-printing .table-container table { display:table!important; width:100%!important; min-width:0!important; max-width:100%!important; margin:0 auto!important; table-layout:fixed!important; border-collapse:collapse!important; border:1px solid #222!important; }
+  body.credit-register-printing .table-container colgroup col:nth-child(1) { width:2.8%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(2),
+  body.credit-register-printing .table-container colgroup col:nth-child(3) { width:5%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(4) { width:6%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(5) { width:8%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(6) { width:10%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(7) { width:5%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(8) { width:3.5%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(9) { width:6%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(n+10) { width:5.5%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(16) { width:6%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(17) { width:4.5%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(18) { width:5.2%!important }
+  body.credit-register-printing #tableBody tr { display:none!important; }
+  body.credit-register-printing #tableBody tr.print-selected { display:table-row!important; break-inside:avoid!important; page-break-inside:avoid!important; }
+  body.credit-register-printing thead { display:table-header-group!important; }
+  body.credit-register-printing th, body.credit-register-printing td { border:1px solid #333!important; box-sizing:border-box!important; }
+  body.credit-register-printing thead th { background:#e6edf5!important; color:#111!important; text-align:center!important; vertical-align:middle!important; font:700 8px/1.2 Arial,sans-serif!important; padding:5px 3px!important; white-space:normal!important; }
+  body.credit-register-printing tbody td { background:#fff!important; color:#111!important; vertical-align:middle!important; text-align:left!important; font:8px/1.2 Arial,sans-serif!important; padding:4px 3px!important; white-space:normal!important; overflow-wrap:anywhere!important; }
+  body.credit-register-printing tbody td:first-child { text-align:center!important; }
+  body.credit-register-printing #tableBody input,
+  body.credit-register-printing #tableBody textarea { display:block!important; width:100%!important; height:auto!important; min-height:0!important; max-height:none!important; padding:0!important; margin:0!important; border:0!important; outline:0!important; box-shadow:none!important; background:transparent!important; color:#111!important; font:8px/1.2 Arial,sans-serif!important; white-space:pre-wrap!important; overflow:visible!important; }
+  body.credit-register-printing #tableBody input::placeholder,
+  body.credit-register-printing #tableBody textarea::placeholder { color:transparent!important; opacity:0!important; }
+  body.credit-register-printing thead th:nth-child(n+19),
+  body.credit-register-printing tbody td:nth-child(n+19) { display:none!important; }
+}
+</style>
+
 </head>
 
 <body>
@@ -1873,24 +1917,25 @@
 
 
   function printRegisterRange(all = false) {
-    // Print uses the visible S.No. (1-based row number after the current sort).
-    // Search and SL range are combined, so only matching rows reach the printer.
+    // Use the actual S.No. shown in the first table cell, not the array position.
+    // This keeps SL printing correct after sorting, searching and re-rendering.
     applyRegisterSearch();
     const fromRaw = $("printFrom").value.trim();
     const toRaw = $("printTo").value.trim();
     const from = all ? 1 : (fromRaw ? Number.parseInt(fromRaw, 10) : 1);
-    const to = all ? rows.length : (toRaw ? Number.parseInt(toRaw, 10) : rows.length);
+    const to = all ? Number.MAX_SAFE_INTEGER : (toRaw ? Number.parseInt(toRaw, 10) : Number.MAX_SAFE_INTEGER);
     if (!all && (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from)) {
       alert("Please enter a valid SL range."); return;
     }
 
+    const query = $("registerSearch").value.trim().toLowerCase();
     const allRows = [...$("tableBody").querySelectorAll("tr")];
     allRows.forEach(tr => {
-      const index = Number(tr.dataset.row);
-      const row = rows[index];
+      const serialNo = Number((tr.cells[0]?.textContent || "").trim());
+      const row = rows[Number(tr.dataset.row)];
       const hasValue = !!row && hasData(row);
-      const inRange = index + 1 >= from && index + 1 <= to;
-      const matchesSearch = getComputedStyle(tr).display !== "none";
+      const inRange = serialNo >= from && serialNo <= to;
+      const matchesSearch = !query || (row && Object.values(row).join(" ").toLowerCase().includes(query));
       tr.classList.toggle("print-selected", hasValue && inRange && matchesSearch);
     });
     const selected = allRows.filter(tr => tr.classList.contains("print-selected"));
