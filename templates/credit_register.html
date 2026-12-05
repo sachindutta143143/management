@@ -395,6 +395,45 @@
 }
 </style>
 
+
+<style id="excel-print-layout-v2">
+/* Comfortable spacing for the controls on screen */
+@media screen {
+  main{padding:14px 18px 18px!important}
+  .toolbar{gap:9px 10px!important;margin:8px 2px 10px!important;padding:8px 4px!important;align-items:center!important}
+  .toolbar button,.toolbar .upload-button{margin:2px!important;min-height:34px}
+  header{padding:14px 20px!important}
+  .table-container{margin:0 2px!important}
+}
+@media print {
+  @page{size:A4 landscape;margin:12mm 11mm 12mm 11mm}
+  html,body{margin:0!important;padding:0!important;background:#fff!important;color:#111!important}
+  main{margin:0!important;padding:0!important;width:100%!important}
+  .table-container{margin:0!important;padding:0!important;width:100%!important;max-width:100%!important;overflow:visible!important;border:0!important;max-height:none!important}
+  table{width:100%!important;min-width:0!important;max-width:100%!important;table-layout:fixed!important;border-collapse:collapse!important;border:1px solid #555!important;background:#fff!important}
+  thead{display:table-header-group!important}
+  thead th{background:#e6edf5!important;color:#111!important;border:1px solid #555!important;text-align:center!important;vertical-align:middle!important;font-family:Arial,sans-serif!important;font-size:8.5px!important;font-weight:700!important;line-height:1.2!important;padding:6px 3px!important;white-space:normal!important}
+  tbody td{border:1px solid #777!important;padding:4px 3px!important;vertical-align:middle!important;font-family:Arial,sans-serif!important;font-size:8.2px!important;line-height:1.25!important;color:#111!important;background:#fff!important;white-space:normal!important;overflow-wrap:anywhere!important}
+  tbody tr:nth-child(even) td{background:#f4f6f8!important}
+  tbody td.calculated{background:#edf2f7!important;color:#111!important;font-weight:700!important}
+  #tableBody input,#tableBody textarea{display:block!important;width:100%!important;height:auto!important;min-height:0!important;max-height:none!important;padding:0!important;margin:0!important;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;color:#111!important;font:8.2px/1.25 Arial,sans-serif!important;white-space:pre-wrap!important;overflow:visible!important}
+  #tableBody tr.print-hidden,#tableBody tr.print-empty{display:none!important}
+  #tableBody tr{break-inside:avoid!important;page-break-inside:avoid!important}
+}
+</style>
+
+<style id="final-centered-excel-print">
+@media print {
+ @page { size: A4 landscape; margin: 12mm 12mm 12mm 12mm; }
+ html, body { width:100%!important; min-height:0!important; margin:0!important; padding:0!important; background:#fff!important; }
+ body { display:block!important; }
+ main { width:100%!important; max-width:273mm!important; margin:0 auto!important; padding:0!important; }
+ .table-container { width:100%!important; max-width:273mm!important; margin:0 auto!important; padding:0!important; overflow:visible!important; }
+ .table-container table { width:100%!important; margin:0 auto!important; table-layout:fixed!important; border-collapse:collapse!important; }
+ .table-container thead th { border:1px solid #333!important; background:#dce6f1!important; color:#111!important; text-align:center!important; font-weight:700!important; }
+ .table-container tbody td { border:1px solid #555!important; }
+}
+</style>
 </head>
 
 <body>
