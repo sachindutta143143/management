@@ -43,7 +43,7 @@ def prevent_stale_shared_data(response):
     """Always fetch app pages and API data from the server, not an old device cache."""
     if request.path.startswith("/api/") or request.path in {
         "/", "/product", "/credit", "/quotation", "/customers",
-        "/installments", "/backup", "/machine-sales", "/health",
+        "/installments", "/backup", "/machine-sales", "/credit-analysis", "/health",
         "/api/database/status",
     }:
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
@@ -179,6 +179,11 @@ def product():
 @app.get("/credit")
 def credit():
     return serve_page("credit_register.html")
+
+
+@app.get("/credit-analysis")
+def credit_analysis():
+    return serve_page("credit_analysis.html")
 
 
 @app.get("/quotation")
