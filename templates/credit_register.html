@@ -451,6 +451,35 @@
 }
 </style>
 
+
+<style id="credit-register-excel-print-final">
+@media print {
+  @page { size: A4 landscape; margin: 13mm 12mm 13mm 12mm; }
+  html, body { width:100%!important; min-height:0!important; margin:0!important; padding:0!important; background:#fff!important; }
+  body { display:block!important; }
+  body.credit-register-printing > * { visibility:hidden!important; }
+  body.credit-register-printing main,
+  body.credit-register-printing main .table-container,
+  body.credit-register-printing main .table-container table { visibility:visible!important; }
+  body.credit-register-printing main { display:block!important; width:100%!important; max-width:none!important; margin:0 auto!important; padding:0!important; }
+  body.credit-register-printing main > *:not(.table-container) { display:none!important; }
+  body.credit-register-printing .table-container { display:block!important; width:100%!important; max-width:273mm!important; margin:0 auto!important; padding:0!important; overflow:visible!important; border:1px solid #222!important; box-sizing:border-box!important; }
+  body.credit-register-printing .table-container table { display:table!important; width:100%!important; min-width:0!important; max-width:100%!important; margin:0 auto!important; table-layout:fixed!important; border-collapse:collapse!important; border:1px solid #222!important; }
+  body.credit-register-printing #tableBody tr { display:none!important; }
+  body.credit-register-printing #tableBody tr.print-selected { display:table-row!important; break-inside:avoid!important; page-break-inside:avoid!important; }
+  body.credit-register-printing thead { display:table-header-group!important; }
+  body.credit-register-printing th, body.credit-register-printing td { border:1px solid #333!important; }
+  body.credit-register-printing thead th { background:#e6edf5!important; color:#111!important; text-align:center!important; vertical-align:middle!important; font:700 8px/1.2 Arial,sans-serif!important; padding:5px 3px!important; white-space:normal!important; }
+  body.credit-register-printing tbody td { background:#fff!important; color:#111!important; vertical-align:middle!important; font:8px/1.2 Arial,sans-serif!important; padding:4px 3px!important; white-space:normal!important; overflow-wrap:anywhere!important; }
+  body.credit-register-printing #tableBody input,
+  body.credit-register-printing #tableBody textarea { display:block!important; width:100%!important; height:auto!important; min-height:0!important; max-height:none!important; padding:0!important; margin:0!important; border:0!important; outline:0!important; box-shadow:none!important; background:transparent!important; color:#111!important; font:8px/1.2 Arial,sans-serif!important; white-space:pre-wrap!important; overflow:visible!important; }
+  body.credit-register-printing #tableBody input::placeholder,
+  body.credit-register-printing #tableBody textarea::placeholder { color:transparent!important; opacity:0!important; }
+  body.credit-register-printing thead th:nth-child(n+19),
+  body.credit-register-printing tbody td:nth-child(n+19) { display:none!important; }
+}
+</style>
+
 </head>
 
 <body>
@@ -1844,32 +1873,46 @@
 
 
   function printRegisterRange(all = false) {
-    // Keep the current live-search filter active in the print output.
+    // Print uses the visible S.No. (1-based row number after the current sort).
+    // Search and SL range are combined, so only matching rows reach the printer.
     applyRegisterSearch();
-    const from = all ? 1 : Math.max(1, parseInt($("printFrom").value || "1", 10));
-    const to = all ? rows.length : ($("printTo").value.trim() ? parseInt($("printTo").value, 10) : rows.length);
-    if (!all && (!Number.isFinite(from) || !Number.isFinite(to) || from > to)) {
+    const fromRaw = $("printFrom").value.trim();
+    const toRaw = $("printTo").value.trim();
+    const from = all ? 1 : (fromRaw ? Number.parseInt(fromRaw, 10) : 1);
+    const to = all ? rows.length : (toRaw ? Number.parseInt(toRaw, 10) : rows.length);
+    if (!all && (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from)) {
       alert("Please enter a valid SL range."); return;
     }
+
     const allRows = [...$("tableBody").querySelectorAll("tr")];
     allRows.forEach(tr => {
       const index = Number(tr.dataset.row);
       const row = rows[index];
-      const hasValue = row && hasData(row);
+      const hasValue = !!row && hasData(row);
       const inRange = index + 1 >= from && index + 1 <= to;
-      const matchesSearch = tr.style.display !== "none";
-      tr.classList.toggle("print-empty", !hasValue);
-      tr.classList.toggle("print-hidden", !inRange || !matchesSearch);
+      const matchesSearch = getComputedStyle(tr).display !== "none";
+      tr.classList.toggle("print-selected", hasValue && inRange && matchesSearch);
     });
-    const visible = allRows.filter(tr => !tr.classList.contains("print-hidden") && !tr.classList.contains("print-empty"));
-    if (!visible.length) { alert("Search / SL range mein koi filled row nahi hai."); return; }
+    const selected = allRows.filter(tr => tr.classList.contains("print-selected"));
+    if (!selected.length) {
+      allRows.forEach(tr => tr.classList.remove("print-selected"));
+      alert("Is SL range / search mein koi filled record nahi mila.");
+      return;
+    }
+    document.body.classList.add("credit-register-printing");
     window.print();
   }
   $("printRange").addEventListener("click", () => printRegisterRange(false));
   $("printAll").addEventListener("click", () => printRegisterRange(true));
-  window.addEventListener("afterprint", () => {
-    $("tableBody").querySelectorAll("tr.print-hidden, tr.print-empty").forEach(tr => tr.classList.remove("print-hidden", "print-empty"));
+  function clearPrintSelection() {
+    document.body.classList.remove("credit-register-printing");
+    $("tableBody").querySelectorAll("tr.print-selected").forEach(tr => tr.classList.remove("print-selected"));
     applyRegisterSearch();
+  }
+  window.addEventListener("afterprint", clearPrintSelection);
+  window.addEventListener("focus", () => {
+    // Some browsers do not reliably fire afterprint after the preview is closed.
+    if (document.body.classList.contains("credit-register-printing")) setTimeout(clearPrintSelection, 250);
   });
 
   renderTable();
