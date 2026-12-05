@@ -524,6 +524,40 @@
 }
 </style>
 
+
+<style id="machine-sales-style-credit-register-print">
+@media print {
+  @page { size: A4 landscape; margin: 15mm 13mm 15mm 13mm; }
+  html, body { width:auto!important; min-height:0!important; margin:0!important; padding:0!important; background:#fff!important; color:#111!important; overflow:visible!important; }
+  body.credit-register-printing > * { visibility:hidden!important; }
+  body.credit-register-printing main,
+  body.credit-register-printing main .table-container,
+  body.credit-register-printing main .table-container #creditPrintHeading,
+  body.credit-register-printing main .table-container table { visibility:visible!important; }
+  body.credit-register-printing main { display:block!important; width:100%!important; max-width:none!important; margin:0 auto!important; padding:0!important; }
+  body.credit-register-printing main > *:not(.table-container) { display:none!important; }
+  body.credit-register-printing .table-container { display:block!important; width:100%!important; max-width:273mm!important; margin:0 auto!important; padding:0!important; overflow:visible!important; max-height:none!important; height:auto!important; border:0!important; box-shadow:none!important; }
+  body.credit-register-printing #creditPrintHeading { display:block!important; width:100%!important; margin:0 auto 7mm!important; padding:0 0 3mm!important; border-bottom:1px solid #555!important; text-align:center!important; font:700 15px/1.3 Calibri,Arial,sans-serif!important; color:#111!important; }
+  body.credit-register-printing #registerTable { display:table!important; width:100%!important; max-width:100%!important; min-width:0!important; margin:0 auto!important; table-layout:fixed!important; border-collapse:collapse!important; border:1.5px solid #333!important; background:#fff!important; }
+  body.credit-register-printing #registerTable thead { display:table-header-group!important; }
+  body.credit-register-printing #registerTable th,
+  body.credit-register-printing #registerTable td { border:1px solid #555!important; box-sizing:border-box!important; text-align:center!important; vertical-align:middle!important; }
+  body.credit-register-printing #registerTable thead th { position:static!important; background:#e6edf5!important; color:#111!important; font:700 8.8px/1.2 Calibri,Arial,sans-serif!important; padding:6px 3px!important; white-space:normal!important; }
+  body.credit-register-printing #registerTable tbody td { background:#fff!important; color:#111!important; font:8.5px/1.25 Calibri,Arial,sans-serif!important; padding:5px 3px!important; white-space:normal!important; overflow-wrap:anywhere!important; }
+  body.credit-register-printing #registerTable tbody tr:nth-child(even) td { background:#f3f6fa!important; }
+  body.credit-register-printing #tableBody tr { display:none!important; }
+  body.credit-register-printing #tableBody tr.print-selected { display:table-row!important; break-inside:avoid!important; page-break-inside:avoid!important; }
+  body.credit-register-printing #registerTable input,
+  body.credit-register-printing #registerTable textarea { display:block!important; width:100%!important; max-width:100%!important; height:auto!important; min-height:16px!important; margin:0!important; padding:0!important; border:0!important; outline:0!important; box-shadow:none!important; background:transparent!important; color:#111!important; font:8.5px/1.25 Calibri,Arial,sans-serif!important; white-space:normal!important; overflow-wrap:anywhere!important; }
+  body.credit-register-printing #registerTable input::placeholder,
+  body.credit-register-printing #registerTable textarea::placeholder { color:transparent!important; opacity:0!important; }
+  body.credit-register-printing #registerTable .optional-payment-column[hidden] { display:none!important; }
+  body.credit-register-printing #registerTable th:nth-child(n+19),
+  body.credit-register-printing #registerTable td:nth-child(n+19) { display:none!important; }
+  body.credit-register-printing #registerTable tr { break-inside:avoid!important; page-break-inside:avoid!important; }
+}
+</style>
+
 </head>
 
 <body>
@@ -622,7 +656,8 @@
 
   <!-- Register -->
   <div class="table-container">
-    <table>
+    <div id="creditPrintHeading">Credit / Supply Register</div>
+    <table id="registerTable">
       <colgroup>
         <col style="width:3%">
         <col style="width:7%">
