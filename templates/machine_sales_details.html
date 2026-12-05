@@ -74,6 +74,23 @@ input,select{font:13px Calibri,Arial,sans-serif;width:100%;height:33px;border:0;
  #salesTable tfoot td { border:1px solid #333!important; background:#e6edf5!important; font-weight:700!important; }
 }
 </style>
+
+<style id="machine-sales-print-final-fixes">
+@media print {
+ @page { size:A4 landscape; margin:15mm 13mm 15mm 13mm; }
+ html,body { margin:0!important; padding:0!important; min-height:0!important; background:#fff!important; }
+ #printHeading { margin:0 auto 7mm!important; padding:0 0 3mm!important; text-align:center!important; }
+ .sheet-wrap { margin:0 auto!important; padding:0!important; width:100%!important; max-width:100%!important; overflow:visible!important; }
+ #salesTable { width:100%!important; max-width:100%!important; min-width:0!important; table-layout:fixed!important; border-collapse:collapse!important; }
+ #salesTable th,#salesTable td { border:1px solid #333!important; }
+ #salesTable td input::placeholder,#salesTable td textarea::placeholder { color:transparent!important; opacity:0!important; }
+ #salesTable td input,#salesTable td textarea { font-size:8.2px!important; font-weight:400!important; }
+ #salesTable td input[data-field="total"] { font-size:8.2px!important; font-weight:400!important; text-align:right!important; }
+ #salesTable tbody tr.print-empty,#salesTable tbody tr.print-hidden { display:none!important; }
+ #salesTable tfoot { display:table-row-group!important; }
+}
+</style>
+
 </head>
 <body>
 <header class="topbar"><h1>Machine Sales Detail</h1><div class="actions"><button id="editToggle" onclick="toggleEdit()">Edit: ON</button><button class="primary" onclick="addRows(1)">＋ Add 1 Row</button><button onclick="document.getElementById('fileUpload').click()">Upload Excel / CSV</button><input id="fileUpload" type="file" accept=".xlsx,.xls,.csv" hidden onchange="importFile(event)"><button onclick="downloadExcel()">Download Excel</button><label class="print-range">Print SL: <input id="printFrom" type="number" min="1" placeholder="From" value="1"><span>to</span><input id="printTo" type="number" min="1" placeholder="To"></label><button class="primary" onclick="printRange()">Print SL Range</button><button onclick="printAll()">Print All</button></div></header>
@@ -161,21 +178,29 @@ function exportCSV(){const lines=[labels,...[...tbody.children].map(tr=>fields.m
 
 function downloadExcel(){if(!window.XLSX){alert("Excel library load nahi hui. Internet connect karke dobara try karein, ya CSV upload/download use karein.");return;}const rows=[labels,...[...tbody.children].map(tr=>fields.map(f=>tr.querySelector(`[data-field="${f}"]`).value))];const ws=XLSX.utils.aoa_to_sheet(rows);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Machine Sales");XLSX.writeFile(wb,"Machine_Sales_Detail.xlsx");}
 function importFile(e){const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=ev=>{try{let matrix;if(file.name.toLowerCase().endsWith(".csv")){const text=ev.target.result;matrix=text.split(/\r?\n/).filter(Boolean).map(line=>{let out=[],cur="",q=false;for(let i=0;i<line.length;i++){let c=line[i];if(c==='"'&&line[i+1]==='"'){cur+='"';i++;}else if(c==='"')q=!q;else if(c===','&&!q){out.push(cur);cur="";}else cur+=c;}out.push(cur);return out;});}else{if(!window.XLSX)throw new Error("Excel support ke liye internet connection zaroori hai.");const wb=XLSX.read(ev.target.result,{type:"array"});matrix=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:""});}const header=matrix.shift().map(x=>String(x).trim().toLowerCase());const map=fields.map((f,i)=>{let idx=header.findIndex(h=>h===labels[i].toLowerCase()||h===f);return idx;});tbody.innerHTML="";matrix.forEach(row=>{let d={};fields.forEach((f,i)=>{if(map[i]>=0)d[f]=row[map[i]]??"";});originalAddRow(d,false);});save();sortRows();filterRows();alert("File uploaded successfully.");}catch(err){alert("Upload error: "+err.message);}e.target.value="";};if(file.name.toLowerCase().endsWith(".csv"))reader.readAsText(file);else reader.readAsArrayBuffer(file);}
-function printAll(){
- [...tbody.children].forEach(tr=>{tr.classList.remove('print-hidden');tr.style.display='';});
- window.print();
+function prepareSalesPrint(from=1,to=Number.MAX_SAFE_INTEGER){
+ // Respect live search and exclude empty template rows/placeholders.
+ filterRows();
+ [...tbody.children].forEach((tr,index)=>{
+   const hasValue=fields.some(f=>String(tr.querySelector(`[data-field="${f}"]`)?.value||'').trim()!=='');
+   const inRange=index+1>=from&&index+1<=to;
+   const matchesSearch=tr.style.display!=='none';
+   tr.classList.toggle('print-empty',!hasValue);
+   tr.classList.toggle('print-hidden',!inRange||!matchesSearch);
+ });
+ const count=[...tbody.children].filter(tr=>!tr.classList.contains('print-hidden')&&!tr.classList.contains('print-empty')).length;
+ if(!count){alert('Search / SL range mein koi filled row nahi hai.');return false;}
+ return true;
 }
+function printAll(){if(prepareSalesPrint())window.print();}
 function printRange(){
  const from=parseInt(document.getElementById('printFrom').value||'1',10);
  const rawTo=document.getElementById('printTo').value.trim();
  const to=rawTo?parseInt(rawTo,10):tbody.children.length;
  if(!Number.isFinite(from)||!Number.isFinite(to)||from<1||to<from){alert('Please enter a valid SL range.');return;}
- [...tbody.children].forEach((tr,index)=>{tr.style.display='';tr.classList.toggle('print-hidden',index+1<from||index+1>to);});
- const count=[...tbody.children].filter(tr=>!tr.classList.contains('print-hidden')).length;
- if(!count){alert('Is SL range mein koi row nahi hai.');return;}
- window.print();
+ if(prepareSalesPrint(from,to))window.print();
 }
-window.addEventListener('afterprint',()=>{[...tbody.children].forEach(tr=>{tr.classList.remove('print-hidden');tr.style.display='';});filterRows();});
+window.addEventListener('afterprint',()=>{[...tbody.children].forEach(tr=>{tr.classList.remove('print-hidden','print-empty');});filterRows();});
 function clearSheet(){if(confirm('Clear all entries from this sheet?')){localStorage.removeItem('machineSalesDetail');tbody.innerHTML='';for(let i=0;i<30;i++)addRow({},false);sortRows();filterRows();}}
 // New row is placed at the top; date remains blank unless entered manually.
 const originalAddRow=addRow;addRow=function(data={}){const tr=originalAddRow(data,true);save();filterRows();tr.querySelector('[data-field="customer"]').focus();};

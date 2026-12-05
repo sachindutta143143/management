@@ -434,6 +434,23 @@
  .table-container tbody td { border:1px solid #555!important; }
 }
 </style>
+
+<style id="print-final-fixes">
+@media print {
+ @page { size:A4 landscape; margin:15mm 13mm 15mm 13mm; }
+ html,body { margin:0!important; padding:0!important; min-height:0!important; background:#fff!important; }
+ main { margin:0 auto!important; padding:0!important; width:100%!important; max-width:100%!important; }
+ .table-container { margin:0 auto!important; padding:0!important; width:100%!important; max-width:100%!important; overflow:visible!important; }
+ #registerTable { width:100%!important; table-layout:fixed!important; border-collapse:collapse!important; }
+ #registerTable th,#registerTable td { border:1px solid #333!important; }
+ #tableBody tr.print-hidden,#tableBody tr.print-empty { display:none!important; }
+ #tableBody input::placeholder,#tableBody textarea::placeholder { color:transparent!important; opacity:0!important; }
+ #tableBody input,#tableBody textarea { color:#111!important; }
+ #tableBody td.calculated[data-calc="Total"] { font-size:8px!important; font-weight:600!important; }
+ #tableBody td.calculated { border-left:1px solid #333!important; border-right:1px solid #333!important; }
+}
+</style>
+
 </head>
 
 <body>
@@ -1827,21 +1844,25 @@
 
 
   function printRegisterRange(all = false) {
-    if (all) $("registerSearch").value = "";
-    $("tableBody").querySelectorAll("tr").forEach(tr => { tr.style.display = ""; });
-    const from = Math.max(1, parseInt($("printFrom").value || "1", 10));
+    // Keep the current live-search filter active in the print output.
+    applyRegisterSearch();
+    const from = all ? 1 : Math.max(1, parseInt($("printFrom").value || "1", 10));
     const to = all ? rows.length : ($("printTo").value.trim() ? parseInt($("printTo").value, 10) : rows.length);
     if (!all && (!Number.isFinite(from) || !Number.isFinite(to) || from > to)) {
       alert("Please enter a valid SL range."); return;
     }
-    $("tableBody").querySelectorAll("tr").forEach(tr => {
-      const sl = Number(tr.dataset.row) + 1;
-      tr.classList.toggle("print-hidden", !all && (sl < from || sl > to));
-    });
     const allRows = [...$("tableBody").querySelectorAll("tr")];
-    allRows.forEach(tr => { const hasValue = [...tr.querySelectorAll("input,textarea,select")].some(el => String(el.value || "").trim()); tr.classList.toggle("print-empty", !hasValue); });
+    allRows.forEach(tr => {
+      const index = Number(tr.dataset.row);
+      const row = rows[index];
+      const hasValue = row && hasData(row);
+      const inRange = index + 1 >= from && index + 1 <= to;
+      const matchesSearch = tr.style.display !== "none";
+      tr.classList.toggle("print-empty", !hasValue);
+      tr.classList.toggle("print-hidden", !inRange || !matchesSearch);
+    });
     const visible = allRows.filter(tr => !tr.classList.contains("print-hidden") && !tr.classList.contains("print-empty"));
-    if (!visible.length) { alert("Is SL range mein koi row nahi hai."); return; }
+    if (!visible.length) { alert("Search / SL range mein koi filled row nahi hai."); return; }
     window.print();
   }
   $("printRange").addEventListener("click", () => printRegisterRange(false));
