@@ -99,6 +99,26 @@ SECTION_MODELS = {
     "machine_sales_details": MachineSalesDetailData,
 }
 
+
+def deduplicate_machine_sales(rows):
+    """Remove exact duplicate machine-sale rows while preserving first occurrence order."""
+    if not isinstance(rows, list):
+        return rows
+    import json
+    unique, seen = [], set()
+    for row in rows:
+        if not isinstance(row, dict):
+            unique.append(row)
+            continue
+        # Compare all business fields, ignoring JSON key order and whitespace-only differences.
+        normalized = {str(k): (v.strip() if isinstance(v, str) else v) for k, v in row.items()}
+        fingerprint = json.dumps(normalized, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        if fingerprint in seen:
+            continue
+        seen.add(fingerprint)
+        unique.append(row)
+    return unique
+
 class Customer(db.Model):
     __tablename__ = "customers"
     id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid4()))
@@ -282,6 +302,12 @@ def app_data(key):
     row = db.session.get(model, 1)
     if request.method == "GET":
         if row is not None:
+            if key == "machine_sales_details" and isinstance(row.payload, list):
+                cleaned = deduplicate_machine_sales(row.payload)
+                if len(cleaned) != len(row.payload):
+                    row.payload = cleaned
+                    db.session.commit()
+                return jsonify(cleaned)
             return jsonify(row.payload)
         return jsonify({} if key in {"product_list", "quotation_data"} else [])
     if request.method == "DELETE":
@@ -298,6 +324,10 @@ def app_data(key):
     payload = request.get_json(silent=True)
     if payload is None:
         return jsonify(error="A valid JSON request body is required"), 400
+    if key == "machine_sales_details":
+        if not isinstance(payload, list):
+            return jsonify(error="Machine sales data must be a JSON array"), 400
+        payload = deduplicate_machine_sales(payload)
     if row is None:
         row = model(id=1, payload=payload)
         db.session.add(row)

@@ -31,7 +31,7 @@ input,select,textarea{font:13px Calibri,Arial,sans-serif;width:100%;height:33px;
  tfoot{display:table-row-group}tfoot td{padding:4px!important;border:1px solid #555!important;font-size:8px!important}
  tr{page-break-inside:avoid!important;break-inside:avoid!important}
 }@media(max-width:900px){.topbar{padding:12px;gap:14px}.actions{justify-content:flex-start;gap:9px}.toolbar{padding:12px;gap:10px}}
-</style><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</style><script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style id="excel-sheet-print-spacing-v2">
 @media screen {
   .topbar{padding:16px 22px!important;gap:16px!important}
@@ -93,7 +93,7 @@ input,select,textarea{font:13px Calibri,Arial,sans-serif;width:100%;height:33px;
 
 </head>
 <body>
-<header class="topbar"><h1>Machine Sales Detail</h1><div class="actions"><button id="editToggle" onclick="toggleEdit()">Edit: ON</button><button class="primary" onclick="addRows(1)">＋ Add 1 Row</button><button onclick="document.getElementById('fileUpload').click()">Upload Excel / CSV</button><input id="fileUpload" type="file" accept=".xlsx,.xls,.csv" hidden onchange="importFile(event)"><button onclick="downloadExcel()">Download Excel</button><label class="print-range">Print SL: <input id="printFrom" type="number" min="1" placeholder="From" value="1"><span>to</span><input id="printTo" type="number" min="1" placeholder="To"></label><button class="primary" onclick="printRange()">Print SL Range</button><button onclick="printAll()">Print All</button></div></header>
+<header class="topbar"><h1>Machine Sales Detail</h1><div class="actions"><button id="editToggle" onclick="toggleEdit()">Edit: ON</button><button class="primary" onclick="addRows(1)">＋ Add 1 Row</button><button onclick="document.getElementById('fileUpload').click()">Upload Excel / CSV</button><input id="fileUpload" type="file" accept=".xlsx,.xls,.csv" hidden onchange="importFile(event)"><button onclick="downloadExcel()">Download Excel</button><label class="print-range">Print SL: <input id="printFrom" type="number" min="1" placeholder="From" value="1"><span>to</span><input id="printTo" type="number" min="1" placeholder="To"></label><button class="primary" onclick="printRange()">Print SL Range</button><button onclick="printAll()">Print All</button><button onclick="savePDF()">Save PDF</button></div></header>
 <div class="toolbar"><div class="searchbox"><input id="searchInput" type="search" placeholder="Search customer, address, contact, item, payment..." autocomplete="off" oninput="filterRows()"></div><span class="hint" id="searchHint">Live search — type anything; no search button needed. Latest Sale Date appears first.</span></div>
 <div class="info">Excel-style editable sheet • Rate × Qty = Total automatically • Latest Sale Date automatically sorts to the top • Data is saved to the shared Multi Plaza database.</div>
 <div id="printHeading">Machine Sales Detail</div><div class="sheet-wrap"><table id="salesTable"><colgroup><col class="rownum"><col class="date"><col class="customer"><col class="address"><col class="contact"><col class="items"><col class="serial"><col class="rate"><col class="qty"><col class="total"><col class="payment"><col class="bill"><col class="remarks"><col class="rowaction"></colgroup>
@@ -114,7 +114,7 @@ function addRows(n){for(let i=0;i<n;i++)addRow({},false);save();filterRows();}
 function toggleEdit(){editMode=!editMode;document.getElementById("editToggle").textContent="Edit: "+(editMode?"ON":"OFF");tbody.querySelectorAll("input,select,textarea").forEach(el=>{if(el.dataset.field!=="total")el.disabled=!editMode;});}
 function applyEditMode(tr){tr.querySelectorAll("input,select").forEach(el=>{if(el.dataset.field!=="total")el.disabled=!editMode;});}
 function addRow(data={},toTop=true){const tr=document.createElement('tr');let cells='<th></th>';fields.forEach(f=>{let value=data[f]??'';if(f==='date')value=normalizeSaleDate(value);if(f==='total')cells+=`<td><input class="num" data-field="${f}" value="${esc(value)}" readonly></td>`;else if(f==='payment')cells+=`<td><input data-field="${f}" placeholder="Type payment (e.g. Paid, Due, ₹5000)" value="${esc(value)}"></td>`;else if(f==='remarks')cells+=`<td><textarea rows="3" data-field="${f}" placeholder="Write 2–3 lines...">${esc(value)}</textarea></td>`;else cells+=`<td><input ${['rate','qty'].includes(f)?'class="num"':''} data-field="${f}" ${f==='date'?'placeholder="DDMMYYYY (e.g. 02122026)"':''} value="${esc(value)}"></td>`;});cells+='<td class="no-print" style="text-align:center"><button type="button" class="delete-row" title="Delete this row" aria-label="Delete this row">×</button></td>';tr.innerHTML=cells;if(toTop)tbody.prepend(tr);else tbody.appendChild(tr);
-tr.querySelector('.delete-row').addEventListener('click',()=>{if(!confirm('Delete this machine sales row?'))return;tr.remove();renumber();updateSummary();save();filterRows();});
+tr.querySelector('.delete-row').addEventListener('click',()=>{if(!confirm('Delete this machine sales row?'))return;tr.remove();renumber();updateSummary();filterRows();saveNow();});
 tr.querySelectorAll('input,select,textarea').forEach(el=>{el.addEventListener('input',()=>{if(el.dataset.field==='date'){const digits=el.value.replace(/\D/g,'').slice(0,8);if(digits.length===8)el.value=digits.slice(0,2)+'/'+digits.slice(2,4)+'/'+digits.slice(4,8);}calc(tr);save();if(el.dataset.field!=='date')filterRows();});if(el.dataset.field==='date'){const reorder=()=>{sortRows();save();filterRows();};el.addEventListener('change',reorder);el.addEventListener('blur',reorder);}});calc(tr);applyEditMode(tr);renumber();return tr;}
 function num(v){const x=parseFloat(String(v).replace(/,/g,''));return Number.isFinite(x)?x:0}function fmt(v){return v.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}
 function calc(tr){const get=f=>tr.querySelector(`[data-field="${f}"]`);get('total').value=fmt(num(get('rate').value)*num(get('qty').value));updateSummary();}
@@ -151,17 +151,12 @@ async function checkDatabase(){
 }
 async function load(initial=true){
  try{
-  await checkDatabase();
   const response=await fetch('/api/data/machine_sales_details',{cache:'no-store'});
   if(!response.ok)throw new Error('Read HTTP '+response.status);
   const saved=await response.json();if(!Array.isArray(saved))throw new Error('Invalid server data');
   const normalizedSaved=saved.map(d=>({...d,date:normalizeSaleDate(d.date)}));const snapshot=JSON.stringify(canonicalRows(normalizedSaved));
-  let local=[];try{local=JSON.parse(localStorage.getItem('machineSalesDetail')||'[]')}catch(_){}
-  if(initial&&saved.length===0&&Array.isArray(local)&&local.some(d=>fields.some(f=>String(d[f]??'').trim()))){
-    setSyncStatus('Server is empty. Restoring this device’s saved records to shared database…');
-    tbody.innerHTML='';local.forEach(d=>originalAddRow(d,false));sortRows();filterRows();updateSummary();
-    lastSnapshot='';await saveNow();return;
-  }
+  // Server is authoritative, including an empty array after a delete. Never restore
+  // stale localStorage rows over an intentionally emptied server dataset.
   const busy=tbody.contains(document.activeElement)||(Date.now()-lastUserActivity<20000);
   if(initial||(!busy&&!localWritePending&&snapshot!==lastSnapshot)){
    tbody.innerHTML='';normalizedSaved.forEach(d=>originalAddRow(d,false));if(!saved.length)originalAddRow({},false);
@@ -182,7 +177,7 @@ async function load(initial=true){
 function exportCSV(){const lines=[labels,...[...tbody.children].map(tr=>fields.map(f=>tr.querySelector(`[data-field="${f}"]`).value))];const csv=lines.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Machine_Sales_Detail.csv';a.click();URL.revokeObjectURL(a.href);}
 
 function downloadExcel(){if(!window.XLSX){alert("Excel library load nahi hui. Internet connect karke dobara try karein, ya CSV upload/download use karein.");return;}const rows=[labels,...[...tbody.children].map(tr=>fields.map(f=>tr.querySelector(`[data-field="${f}"]`).value))];const ws=XLSX.utils.aoa_to_sheet(rows);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Machine Sales");XLSX.writeFile(wb,"Machine_Sales_Detail.xlsx");}
-function importFile(e){const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=ev=>{try{let matrix;if(file.name.toLowerCase().endsWith(".csv")){const text=ev.target.result;matrix=text.split(/\r?\n/).filter(Boolean).map(line=>{let out=[],cur="",q=false;for(let i=0;i<line.length;i++){let c=line[i];if(c==='"'&&line[i+1]==='"'){cur+='"';i++;}else if(c==='"')q=!q;else if(c===','&&!q){out.push(cur);cur="";}else cur+=c;}out.push(cur);return out;});}else{if(!window.XLSX)throw new Error("Excel support ke liye internet connection zaroori hai.");const wb=XLSX.read(ev.target.result,{type:"array"});matrix=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:""});}const header=matrix.shift().map(x=>String(x).trim().toLowerCase());const map=fields.map((f,i)=>{let idx=header.findIndex(h=>h===labels[i].toLowerCase()||h===f);return idx;});tbody.innerHTML="";matrix.forEach(row=>{let d={};fields.forEach((f,i)=>{if(map[i]>=0)d[f]=row[map[i]]??"";});originalAddRow(d,false);});save();sortRows();filterRows();alert("File uploaded successfully.");}catch(err){alert("Upload error: "+err.message);}e.target.value="";};if(file.name.toLowerCase().endsWith(".csv"))reader.readAsText(file);else reader.readAsArrayBuffer(file);}
+function importFile(e){const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=ev=>{try{let matrix;if(file.name.toLowerCase().endsWith(".csv")){const text=ev.target.result;matrix=text.split(/\r?\n/).filter(Boolean).map(line=>{let out=[],cur="",q=false;for(let i=0;i<line.length;i++){let c=line[i];if(c==='"'&&line[i+1]==='"'){cur+='"';i++;}else if(c==='"')q=!q;else if(c===','&&!q){out.push(cur);cur="";}else cur+=c;}out.push(cur);return out;});}else{if(!window.XLSX)throw new Error("Excel support ke liye internet connection zaroori hai.");const wb=XLSX.read(ev.target.result,{type:"array"});matrix=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:""});}const header=matrix.shift().map(x=>String(x).trim().toLowerCase());const map=fields.map((f,i)=>{let idx=header.findIndex(h=>h===labels[i].toLowerCase()||h===f);return idx;});tbody.innerHTML="";const imported=[];const seen=new Set();matrix.forEach(row=>{let d={};fields.forEach((f,i)=>{if(map[i]>=0)d[f]=row[map[i]]??"";});const key=JSON.stringify(fields.map(f=>String(d[f]??'').trim()));if(!seen.has(key)){seen.add(key);imported.push(d);}});imported.forEach(d=>originalAddRow(d,false));saveNow();sortRows();filterRows();alert(`File uploaded successfully. ${matrix.length-imported.length} exact duplicate row(s) skipped.`);}catch(err){alert("Upload error: "+err.message);}e.target.value="";};if(file.name.toLowerCase().endsWith(".csv"))reader.readAsText(file);else reader.readAsArrayBuffer(file);}
 function prepareSalesPrint(from=1,to=Number.MAX_SAFE_INTEGER){
  // Respect live search and exclude empty template rows/placeholders.
  filterRows();
@@ -198,6 +193,7 @@ function prepareSalesPrint(from=1,to=Number.MAX_SAFE_INTEGER){
  return true;
 }
 function printAll(){if(prepareSalesPrint())window.print();}
+function savePDF(){if(prepareSalesPrint())window.print();}
 function printRange(){
  const from=parseInt(document.getElementById('printFrom').value||'1',10);
  const rawTo=document.getElementById('printTo').value.trim();
@@ -206,13 +202,13 @@ function printRange(){
  if(prepareSalesPrint(from,to))window.print();
 }
 window.addEventListener('afterprint',()=>{[...tbody.children].forEach(tr=>{tr.classList.remove('print-hidden','print-empty');});filterRows();});
-function clearSheet(){if(confirm('Clear all entries from this sheet?')){localStorage.removeItem('machineSalesDetail');tbody.innerHTML='';for(let i=0;i<30;i++)addRow({},false);sortRows();filterRows();}}
+function clearSheet(){if(confirm('Clear all entries from this sheet? This will delete them from the shared database too.')){clearTimeout(saveTimer);tbody.innerHTML='';originalAddRow({},false);renumber();updateSummary();filterRows();lastSnapshot='';try{localStorage.setItem('machineSalesDetail','[]');}catch(_){}saveNow();}}
 // New row is placed at the top; date remains blank unless entered manually.
 const originalAddRow=addRow;addRow=function(data={}){const tr=originalAddRow(data,true);save();filterRows();tr.querySelector('[data-field="customer"]').focus();};
 load(true);
 document.addEventListener('input',markActivity,true);
 document.addEventListener('click',markActivity,true);
-setInterval(()=>{if(document.visibilityState==='visible'&&!localWritePending&&Date.now()-lastUserActivity>8000)load(false);},8000);window.addEventListener('online',()=>{load(false);if(lastSnapshot!==JSON.stringify(collectRows()))saveNow();});
+// No background polling: refresh is manual, preventing stale copies from overwriting deletes.window.addEventListener('online',()=>{load(false);if(lastSnapshot!==JSON.stringify(collectRows()))saveNow();});
 </script></body></html>
 
 <style id="machine-sales-remarks-and-date-fix">
@@ -221,5 +217,14 @@ setInterval(()=>{if(document.visibilityState==='visible'&&!localWritePending&&Da
  @page{size:A4 landscape;margin:5mm 12mm 5mm 12mm}
  #salesTable td textarea[data-field="remarks"]{height:auto!important;min-height:16px!important;resize:none!important;padding:0!important;white-space:pre-wrap!important;overflow:visible!important}
  #salesTable td input,#salesTable td textarea{white-space:pre-wrap!important;overflow-wrap:anywhere!important}
+}
+</style>
+
+<style id="print-hide-total-column-v1">
+@media print {
+  #salesTable thead th:nth-child(10),
+  #salesTable tbody td:nth-child(10),
+  #salesTable colgroup col.total,
+  #salesTable tfoot { display:none!important; }
 }
 </style>

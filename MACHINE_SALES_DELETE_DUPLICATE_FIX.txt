@@ -1,0 +1,12 @@
+MACHINE SALES DELETE + DUPLICATE FIX
+
+1. Machine Sales API now removes exact duplicate rows on save and also cleans exact duplicates already stored when the section is read.
+2. Deleting an individual row immediately saves the updated complete list to the shared database.
+3. The browser no longer restores stale localStorage data when the server legitimately returns an empty list. This prevents deleted rows from reappearing after refresh/reload.
+4. Machine Sales no longer performs an automatic 8-second background reload. Use the page's manual refresh/reload control when you want to fetch the latest shared data; this avoids stale device copies racing with edits/deletions.
+5. Excel/CSV import skips exact duplicate rows within the imported file and reports how many were skipped.
+6. Clear Sheet now saves an empty server dataset immediately instead of only clearing the browser view.
+
+Duplicate definition: every saved field matches after trimming surrounding whitespace. Rows with any different field are preserved. Existing non-duplicate data is not intentionally changed.
+
+Deployment: replace the existing Flask project with this ZIP and deploy it to the same Railway app/database. Do not create a new PostgreSQL database. The app code requires its normal requirements.txt dependencies.
