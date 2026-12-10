@@ -1,0 +1,16 @@
+MULTI PLAZA v4.3 – Corrected Invoice Layout Regression
+
+Based on the uploaded v4.2 project and the user's latest print-preview photo:
+- Removed the aggressive v4.2 CSS override that changed invoice dimensions, fonts, spacing, column widths and table row heights.
+- Restored the established v4.1 reference-paper geometry as the base.
+- Kept a restrained font increase (9.5px body/table text, 18px title) rather than the oversized v4.2 changes.
+- Fixed the TOTAL row grid to use the exact same eight column widths as the invoice item table.
+- Kept the GST rate value in the GST Rate column.
+- Preserved existing application files and database migration logic; no data reset or schema deletion.
+- Search, purchase-entry, item deletion and other app functionality were not intentionally changed.
+
+Validation:
+- Python compile check passed.
+- Key Jinja templates compiled successfully.
+- ZIP integrity check passed.
+- A live Railway deployment and physical printer test have not been performed.

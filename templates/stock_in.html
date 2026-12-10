@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% block content %}<h1>Stock In / Purchase Entry</h1>
+<section class="panel">
+<label class="purchase-search-label">Search item<input id="purchaseItemSearch" type="search" placeholder="Type item name, HSN or code to search..." autocomplete="off"></label>
+<form method="post" class="formgrid" id="purchaseEntryForm">
+<label class="wide">Select Item *<select name="item_id" id="purchaseItemSelect" required><option value="">Choose item</option>{% for i in items %}<option value="{{i.id}}" data-search="{{(i.name ~ ' ' ~ i.hsn)|lower}}">{{i.name}} — HSN: {{i.hsn or '—'}} (Available: {{i.stock_qty|int}})</option>{% endfor %}</select></label>
+<label>Quantity Received *<input name="quantity" type="number" min="1" step="1" inputmode="numeric" required></label><label>Purchase / Reference No.<input name="reference"></label><label class="wide">Note<input name="note"></label><button class="btn">Add Stock</button>
+</form></section><section class="panel"><h2>Recent Stock Movements</h2><div class="tablewrap"><table><thead><tr><th>Date</th><th>Item</th><th>Type</th><th>Qty Change</th><th>Reference</th></tr></thead><tbody>{% for m in movements %}<tr><td>{{m.created_at.strftime('%d-%b-%Y %H:%M')}}</td><td>{{movement_items[m.item_id].name if m.item_id in movement_items else 'Item'}}</td><td>{{m.movement_type}}</td><td>{{m.quantity|int}}</td><td>{{m.reference}}</td></tr>{% else %}<tr><td colspan="5">No stock movements recorded.</td></tr>{% endfor %}</tbody></table></div></section>
+<script>
+(function(){
+ const search=document.getElementById('purchaseItemSearch');
+ const select=document.getElementById('purchaseItemSelect');
+ const all=[...select.options].slice(1);
+ search.addEventListener('input',function(){
+   const q=this.value.trim().toLowerCase();
+   const current=select.value;
+   select.innerHTML='<option value="">Choose item</option>';
+   const matches=all.filter(o=>(o.dataset.search||o.textContent.toLowerCase()).includes(q));
+   matches.forEach(o=>select.appendChild(o));
+   if(current && matches.some(o=>o.value===current)) select.value=current;
+   else if(matches.length===1) select.value=matches[0].value;
+ });
+ search.addEventListener('keydown',e=>{
+   if(e.key==='Enter'){e.preventDefault();if(select.options.length===2)select.value=select.options[1].value;}
+ });
+ search.addEventListener('change',()=>{if(select.options.length===2)select.value=select.options[1].value;});
+})();
+</script>{% endblock %}

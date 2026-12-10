@@ -1,0 +1,16 @@
+MULTI PLAZA v4.2 – Larger Invoice Typography & Reference Layout Refinement
+
+Changes based on the two latest photos:
+- Increased invoice typography across seller details, metadata, bill-to, item table, HSN summary, bank details and declaration.
+- Increased TAX INVOICE title and amount-in-words size.
+- Rebalanced the eight item-table columns to better match the supplied paper invoice: Sl No, Description, HSN/SAC, Quantity, Rate, Per, GST Rate, Amount.
+- Corrected GST tax-rate figures so they align under the GST Rate column rather than Rate.
+- Corrected the TOTAL row grid so the total label spans the central columns and the amount sits in the final Amount column.
+- Kept the A4 portrait one-page print setup and original/duplicate/triplicate selector.
+- No database reset or data deletion.
+
+Validation performed:
+- Python compile check passed.
+- Jinja template compilation passed.
+- ZIP integrity check performed after packaging.
+- Physical printer output still needs confirmation on the user's printer.

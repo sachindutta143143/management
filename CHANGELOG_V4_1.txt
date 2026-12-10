@@ -1,0 +1,17 @@
+MULTI PLAZA v4.1 – Reference Invoice & Search Fix
+
+Changes:
+1. Invoice main item table now keeps all 8 vertical column borders through the blank writing area, matching the supplied printed invoice photo.
+2. Fixed the total strip grid so TOTAL and the amount stay on one row and align with the invoice columns.
+3. Invoice preview opens with Original only, so the default browser print preview is one A4 sheet. All 3 copies can still be selected.
+4. Improved item search: typing continues normally (for example t -> tn -> tn118); selecting one matching item no longer overwrites the search text while the user is typing.
+5. Existing invoice edit rows show the saved item name in the search box.
+6. Added live search to the Inventory list.
+7. Kept the existing purchase-entry search and invoice/customer search.
+8. No database tables are dropped or reset. Existing item delete safety checks remain: items referenced by invoices or stock history cannot be permanently deleted.
+
+Deployment:
+- Replace the files in your GitHub repository with this ZIP's project contents.
+- Let Railway redeploy.
+- Do not delete or reset the PostgreSQL database.
+- After deployment, open an invoice preview. It should show Original only by default. Choose All 3 copies only when you want three printed sheets.

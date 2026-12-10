@@ -1,0 +1,15 @@
+MULTI PLAZA v4.4 – Invoice numbering, tax/round-off layout, total consistency and font
+
+Changes:
+- Invoice item Sl No is rendered from the current row order (1, 2, 3...) rather than trusting stored sr_no values. This fixes repeated "1" values in older invoices.
+- Round off is no longer rendered as an extra cell row inside the eight-column item table. It is a separate full-width line immediately before TOTAL.
+- Grand total, Say amount and amount-in-words are recalculated for the preview/print from taxable + CGST + SGST + IGST + other charges + round off. This guards against legacy records whose stored total is stale.
+- Increased print/preview text modestly to 10px (title 20px, words 11px) while keeping A4 portrait.
+- Reduced only the blank filler area to compensate for larger text and the separate round-off line.
+- Preview and print share the same invoice CSS geometry and font rules.
+- No database tables are dropped and no existing records are deleted.
+
+Validation:
+- Python syntax and Jinja template compilation checked.
+- ZIP integrity checked.
+- No live Railway deployment or physical printer test was performed.

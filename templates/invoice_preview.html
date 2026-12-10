@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}{{ inv.invoice_no }} · Preview{% endblock %}
+{% block content %}
+<div class="toolbar no-print">
+  <a class="btn secondary" href="/invoices">← All Invoices</a>
+  <a class="btn secondary" href="/invoices/{{ inv.id }}/edit">Edit</a>
+  <form method="post" action="/invoices/{{ inv.id }}/delete" onsubmit="return confirm('Delete {{ inv.invoice_no }}? This cannot be undone.')">
+    <button class="btn danger">Delete</button>
+  </form>
+  <label>Print copies
+    <select id="copyChoice">
+      <option value="Original" selected>Original only</option>
+      <option value="all">All 3 copies</option>
+      <option value="Duplicate">Duplicate only</option>
+      <option value="Triplicate">Triplicate only</option>
+    </select>
+  </label>
+  <button class="btn" onclick="window.print()">🖨 Print Invoice</button>
+</div>
+
+<div class="print-stack">
+{% for copy in ['Original', 'Duplicate', 'Triplicate'] %}
+  <article class="invoice-paper copy-{{ copy|lower }}" data-copy="{{ copy }}">
+    <div class="inv-border reference-invoice">
+      <div class="inv-title reference-title">
+        <h1>TAX INVOICE</h1><span>{{ copy }}</span>
+      </div>
+      <div class="seller-meta reference-seller-meta">
+        <div class="seller reference-seller">
+          <div class="shopname">M/S. <span>{{ company.name }}</span></div>
+          {% if company.phone %}<div>Contact No: {{ company.phone }}</div>{% endif %}
+          {% if company.gstin %}<div>GSTIN: {{ company.gstin }}</div>{% endif %}
+          {% if company.address %}<div>{{ company.address }}</div>{% endif %}
+          <div>{{ company.city }}, {{ company.state }}{% if company.pincode %}-{{ company.pincode }}{% endif %}</div>
+          <div>State- {{ company.state }}, Code -{{ company.state_code }}</div>
+          {% if company.email %}<div>Email: {{ company.email }}</div>{% endif %}
+        </div>
+        <div class="meta-grid reference-meta-grid">
+          <div><b>Invoice Number :</b><br>{{ inv.invoice_no }}</div>
+          <div><b>Invoice Date :</b><br>{{ fmt_date(inv.invoice_date) }}</div>
+          <div><b>Buyer's Order No :</b><br>{{ inv.buyer_order_no }}</div>
+          <div><b>Date :</b><br>{{ fmt_date(inv.buyer_order_date) }}</div>
+          <div><b>Delivery Note No :</b><br>{{ inv.delivery_note_no }}</div>
+          <div><b>Delivery Note Date :</b><br>{{ fmt_date(inv.delivery_note_date) }}</div>
+          <div><b>Disc Destination :</b><br>{{ inv.destination }}</div>
+          <div><b>{{ inv.delivery_remark }}</b></div>
+        </div>
+      </div>
+      <div class="billto reference-billto">
+        <b>Customer/Bill to:</b><br>
+        <b>{{ inv.party_name }}</b><br>
+        <span><u>Add:</u></span>
+        <span class="bill-address">{{ inv.party_address }}{% if inv.party_phone %}<br>Ph: {{ inv.party_phone }}{% endif %}{% if inv.party_gstin %}<br>GSTIN: {{ inv.party_gstin }}{% endif %}{% if inv.party_state %}<br>{{ inv.party_state }}{% if inv.party_state_code %}, Code -{{ inv.party_state_code }}{% endif %}{% endif %}</span>
+      </div>
+
+      <table class="inv-table item-table reference-item-table">
+        <colgroup>
+          <col style="width:10mm"><col style="width:62mm"><col style="width:23mm"><col style="width:17mm">
+          <col style="width:23mm"><col style="width:13mm"><col style="width:17mm"><col style="width:25mm">
+        </colgroup>
+        <thead><tr>
+          <th>Sl No</th><th>Description of the Goods/ Service</th><th>HSN/SAC</th><th>Quantity</th>
+          <th>Rate</th><th>Per</th><th>GST Rate<br>(%)</th><th>Amount</th>
+        </tr></thead>
+        <tbody>
+          {% for l in lines %}
+          <tr><td class="center">{{ loop.index }}</td><td>{{ l.name }}</td><td class="center">{{ l.hsn }}</td>
+            <td class="right">{{ l.qty|int }}</td><td class="right">{{ inr(l.price) }}</td><td class="center">{{ l.unit }}</td>
+            <td class="right">{{ l.tax_rate }}%</td><td class="right">{{ inr(l.basic) }}</td></tr>
+          {% endfor %}
+          <tr class="reference-item-fill">
+            <td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr class="tax-line"><td colspan="2" class="right"><b>TAXABLE VALUE</b></td><td></td><td></td><td></td><td></td><td></td><td class="right">{{ inr(inv.taxable) }}</td></tr>
+          {% for tax in tax_rows %}
+          <tr class="tax-line"><td colspan="2" class="right">{{ tax.label }}</td><td></td><td></td><td></td><td></td><td class="right">{{ tax.rate }}</td><td class="right">{{ inr(tax.amount) if tax.amount else '—' }}</td></tr>
+          {% endfor %}
+        </tfoot>
+      </table>
+      {# Round-off remains included in the grand total, but is not printed as a separate row. #}
+      <div class="reference-total">
+        <span class="total-leading"></span><b>TOTAL</b><strong>{{ inr(display_total) }}</strong>
+      </div>
+      <div class="reference-say"><b>Say:</b><span>{{ inr(display_total) }}</span></div>
+      <div class="words reference-words">{{ amount_words(display_total).replace('Amount in words: ', 'Rupees: ') }}</div>
+
+      <table class="inv-table hsn-table reference-hsn-table">
+        <colgroup><col style="width:10mm"><col style="width:59mm"><col style="width:25mm"><col style="width:18mm"><col style="width:25mm"><col style="width:25mm"><col style="width:28mm"></colgroup>
+        <thead><tr><th></th><th>HSN/SAC</th><th>Taxable Value</th><th>GST Rate</th><th>CGST</th><th>SGST</th><th>Total Tax</th></tr></thead>
+        <tbody>
+          {% for row in hsn_rows %}
+          <tr><td class="center">{{ loop.index }}</td><td class="center">{{ row.hsn }}</td><td class="right">{{ inr(row.taxable) }}</td><td class="center">{{ row.rate_text }}</td>
+            <td class="right">{{ inr(row.cgst) if not inv.inter_state else '—' }}</td><td class="right">{{ inr(row.sgst) if not inv.inter_state else '—' }}</td><td class="right">{{ inr(row.tax) }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <div class="bank-sign reference-bank-sign">
+        <div class="reference-bank-declaration">
+          <div class="bank-details">
+            {% if company.bank_holder %}<b>A/c Holder's Name :</b> {{ company.bank_holder }}<br>{% endif %}
+            {% if company.bank_name %}<b>Bank Name :</b> {{ company.bank_name }}<br>{% endif %}
+            {% if company.bank_account %}<b>A/c No. :</b> {{ company.bank_account }}<br>{% endif %}
+            {% if company.bank_branch or company.bank_ifsc %}<b>Branch &amp; IFSC Code :</b> {{ company.bank_branch }} &amp; {{ company.bank_ifsc }}{% endif %}
+          </div>
+          <div class="declaration"><b>Declaration</b><br>{{ company.declaration or 'We Declared that invoice showing the actual price of the goods described and all particulars are true and correct.' }}</div>
+        </div>
+        <div class="sign reference-sign">
+          <b class="shopname">M/S. <span>{{ company.name }}</span></b>
+          <span>(Authorised Signatory)</span>
+        </div>
+      </div>
+    </div>
+  </article>
+{% endfor %}
+</div>
+<script>
+  const choice = document.getElementById('copyChoice');
+  function updateCopies() {
+    const pages = [...document.querySelectorAll('.invoice-paper')];
+    pages.forEach(p => {
+      p.classList.toggle('hide-copy', choice.value !== 'all' && p.dataset.copy !== choice.value);
+      p.classList.remove('print-page-break');
+    });
+    const visible = pages.filter(p => !p.classList.contains('hide-copy'));
+    visible.slice(0, -1).forEach(p => p.classList.add('print-page-break'));
+  }
+  choice.addEventListener('change', updateCopies);
+  updateCopies();
+</script>
+{% endblock %}
