@@ -1,0 +1,2055 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>Credit / Supply Register — Multi Plaza</title>
+
+  <!-- Excel import and export -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #edf3f8;
+      color: #1e293b;
+    }
+
+    header {
+      background: #214e79;
+      color: white;
+      padding: 12px 16px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 20px;
+    }
+
+    header p {
+      margin: 4px 0 0;
+      font-size: 12px;
+      opacity: 0.9;
+    }
+
+    main {
+      padding: 10px;
+    }
+
+    .dashboard {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .card {
+      min-width: 0;
+      background: white;
+      border: 1px solid #d5e0eb;
+      border-radius: 5px;
+      padding: 8px;
+    }
+
+    .card span {
+      display: block;
+      color: #64748b;
+      font-size: 11px;
+    }
+
+    .card strong {
+      display: block;
+      margin-top: 4px;
+      font-size: 15px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    button,
+    .upload-button {
+      border: 0;
+      border-radius: 4px;
+      padding: 8px 10px;
+      background: #214e79;
+      color: white;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:hover,
+    .upload-button:hover {
+      opacity: 0.88;
+    }
+
+    .green {
+      background: #15803d;
+    }
+    #editModeToggle.edit-off {
+      background: #64748b;
+    }
+    .cell:disabled {
+      color: #334155;
+      opacity: 1;
+      cursor: default;
+      background: #f1f5f9;
+    }
+    .delete-cell button:disabled,
+    #addRows:disabled {
+      opacity: .4;
+      cursor: not-allowed;
+    }
+
+    .gray {
+      background: #64748b;
+    }
+    .whatsapp-cell { text-align: center; padding: 2px; }
+    .whatsapp-button { background: #16a34a; padding: 6px 7px; font-size: 10px; white-space: nowrap; }
+
+    .upload-button input {
+      display: none;
+    }
+
+    .help {
+      margin: 5px 0;
+      font-size: 11px;
+      line-height: 1.4;
+      color: #475569;
+    }
+
+    #message {
+      min-height: 16px;
+      margin: 3px 0;
+      font-size: 11px;
+      color: #166534;
+    }
+
+    .table-container {
+      width: 100%;
+      max-height: 65vh;
+      overflow-y: auto;
+      background: white;
+      border: 1px solid #aebdca;
+    }
+
+    table {
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: separate;
+      border-spacing: 0;
+    }
+
+    th,
+    td {
+      border-right: 1px solid #bec8d0;
+      border-bottom: 1px solid #bec8d0;
+      padding: 0;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: #214e79;
+      color: white;
+      padding: 6px 3px;
+      text-align: left;
+      font-size: 10px;
+      line-height: 1.2;
+      overflow-wrap: anywhere;
+    }
+
+    td {
+      height: 30px;
+      background: white;
+    }
+
+    tbody tr:nth-child(even) td {
+      background: #f8fafc;
+    }
+
+    .serial {
+      text-align: center;
+      color: #475569;
+      font-size: 11px;
+    }
+
+    .cell {
+      display: block;
+      width: 100%;
+      min-width: 0;
+      height: 30px;
+      border: 0;
+      outline: 0;
+      padding: 4px;
+      background: transparent;
+      font: 12px Arial, sans-serif;
+    }
+
+    /* Item field: multiline and flexible; long text continues on the next line */
+    td:has(.item-cell), td:has(.customer-cell) {
+      height: auto;
+      min-height: 48px;
+      vertical-align: top;
+    }
+    .item-cell, .customer-cell {
+      min-height: 48px;
+      height: 48px;
+      resize: vertical;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      line-height: 1.35;
+      font: 13px/1.35 Arial, sans-serif;
+    }
+
+    /* Each payment has its own amount and note field underneath it. */
+    td:has(.payment-cell-wrap) { height: auto; min-height: 76px; vertical-align: top; }
+    /* Payment 4-6 stay hidden until the user requests them. */
+    .optional-payment-column { display: none; }
+    body.show-payment-4 .payment-4-column { display: table-cell; }
+    body.show-payment-5 .payment-5-column { display: table-cell; }
+    body.show-payment-6 .payment-6-column { display: table-cell; }
+    .extra-payment-summary { display: none; }
+    body.show-payment-4 .payment-4-summary,
+    body.show-payment-5 .payment-5-summary,
+    body.show-payment-6 .payment-6-summary { display: block; }
+    .payment-toggle { white-space: nowrap; }
+    .payment-cell-wrap { display: flex; flex-direction: column; min-width: 88px; }
+    .payment-cell-wrap .payment-amount { height: 30px; font-weight: 600; }
+    .payment-cell-wrap .payment-note {
+      min-height: 38px;
+      height: 38px;
+      resize: vertical;
+      border-top: 1px dashed #cbd5e1;
+      background: #f8fafc;
+      font: 11px/1.3 Arial, sans-serif;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .cell:focus {
+      background: #eff6ff;
+      outline: 2px solid #2563eb;
+      outline-offset: -2px;
+    }
+
+    .cell.invalid {
+      background: #fee2e2;
+    }
+
+    .calculated {
+      padding: 3px;
+      background: #e7f2fa !important;
+      text-align: right;
+      font-size: 10px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+
+    /* Larger amount inside the table's Total box */
+    td.calculated[data-calc="Total"] {
+      font-size: 16px !important;
+      font-weight: 800;
+      line-height: 1.3;
+      color: #123b68;
+      padding: 6px 4px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-overflow: clip;
+    }
+    td.calculated[data-calc="Balance"] {
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .delete-cell {
+      text-align: center;
+    }
+
+    .delete-cell button {
+      padding: 3px 5px;
+      background: #fee2e2;
+      color: #b91c1c;
+      font-size: 11px;
+    }
+
+    .total-line {
+      padding: 10px 12px;
+      background: #dcecf7;
+      border: 1px solid #aebdca;
+      border-top: 0;
+      font-size: 20px;
+      font-weight: bold;
+    }
+
+    /* Larger, clearer totals in the Credit / Supply dashboard */
+    .card strong {
+      font-size: 22px;
+      line-height: 1.25;
+      color: #123b68;
+      overflow: visible;
+      text-overflow: clip;
+    }
+    .card span {
+      font-size: 12px;
+      font-weight: 700;
+    }
+    #totalSales, #totalPayment1, #totalPayment2, #totalPayment3, #totalBalance {
+      font-size: 30px;
+      font-weight: 800;
+    }
+
+    @media (max-width: 700px) {
+      header h1 {
+        font-size: 17px;
+      }
+
+      .dashboard {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .card strong {
+        font-size: 18px;
+        line-height: 1.25;
+      }
+      #totalSales, #totalPayment1, #totalPayment2, #totalPayment3, #totalBalance {
+        font-size: 18px;
+      }
+      .total-line {
+        font-size: 14px;
+      }
+
+      th {
+        font-size: 9px;
+        padding: 4px 2px;
+      }
+
+      .cell,
+      .calculated {
+        font-size: 10px;
+        padding: 2px;
+      }
+      td.calculated[data-calc="Total"] {
+        font-size: 14px !important;
+        font-weight: 800;
+        padding: 4px 3px;
+      }
+    }
+  
+    #tableBody tr.print-hidden{display:none!important}
+    /* Row-level delete stays visible on screen, but is never printed. */
+    .delete-cell{width:34px;min-width:34px;text-align:center;padding:2px!important}
+    .delete-cell button{background:#dc2626;color:#fff;border:0;border-radius:4px;min-width:25px;height:25px;font-weight:800;cursor:pointer}
+    @media print{
+      @page{size:A4 landscape;margin:8mm 7mm 8mm 7mm}
+      html,body{margin:0!important;padding:0!important;background:#fff!important;color:#111!important;overflow:visible!important}
+      header,.dashboard,.toolbar,.help,#message,.total-line{display:none!important}
+      main{padding:0!important;margin:0!important}
+      .table-container{overflow:visible!important;max-height:none!important;border:0!important}
+      table{width:100%!important;min-width:0!important;max-width:100%!important;font-size:7.2px!important;table-layout:fixed!important;border-collapse:collapse!important}
+      th,td{padding:3px 2px!important;font-size:7.2px!important;line-height:1.2!important;white-space:normal!important;overflow-wrap:anywhere!important;border:1px solid #777!important}
+      thead{display:table-header-group}
+      thead th{position:static!important;background:#e8edf3!important;color:#111!important;font-weight:700!important}
+      tbody td{background:#fff!important;color:#111!important}
+      tr{page-break-inside:avoid!important;break-inside:avoid!important}
+      /* Print all register data through Remarks; omit Phone, WhatsApp and Delete controls. */
+      thead th:nth-child(n+19),tbody td:nth-child(n+19){display:none!important}
+      #tableBody tr.print-hidden,#tableBody tr.print-empty{display:none!important}
+      #tableBody tr{display:table-row!important}
+      #tableBody tr:has(input:not([value=""])){display:table-row!important}
+      #tableBody input,#tableBody textarea{display:block!important;width:100%!important;height:auto!important;min-height:0!important;max-height:none!important;padding:0!important;margin:0!important;border:0!important;box-shadow:none!important;background:transparent!important;color:#111!important;font:7.2px/1.2 Arial,sans-serif!important;white-space:pre-wrap!important;overflow:visible!important}
+    }
+</style>
+<style id="mobile-responsive-final">@media(max-width:700px){html,body{width:100%;max-width:100%;overflow-x:hidden}header{padding:12px}main{padding:8px}.dashboard{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.card{padding:8px}.card strong{font-size:clamp(15px,4vw,19px);overflow-wrap:anywhere}.toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.toolbar button,.toolbar .upload-button{width:100%;min-height:42px;padding:9px 5px;font-size:12px}.table-container{max-height:62vh;overflow:auto;-webkit-overflow-scrolling:touch}table{min-width:850px;table-layout:fixed}th{position:sticky;top:0}.cell{min-height:38px;height:38px;font-size:14px;padding:6px}.item-cell,.customer-cell{min-height:54px;height:54px;font-size:14px}td.calculated[data-calc="Total"]{font-size:17px!important}}</style>
+<script src="/static/offline-sync.js"></script>
+
+
+<style id="mobile-total-balance-due-v4">
+@media(max-width:700px){
+  .table-container{width:100%!important;max-width:100%!important;overflow-x:auto!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch!important}
+  .table-container table{width:1900px!important;min-width:1900px!important;table-layout:fixed!important}
+  .table-container th:nth-child(9),.table-container td:nth-child(9){position:sticky!important;right:210px!important;width:105px!important;min-width:105px!important;background:#e8f3fc!important;z-index:5;box-shadow:-2px 0 5px #14325020}
+  .table-container th:nth-child(16),.table-container td:nth-child(16){position:sticky!important;right:105px!important;width:105px!important;min-width:105px!important;background:#dcecf9!important;z-index:6;box-shadow:-2px 0 5px #14325020}
+  .table-container th:nth-child(17),.table-container td:nth-child(17){position:sticky!important;right:0!important;width:105px!important;min-width:105px!important;background:#fff!important;z-index:7;box-shadow:-2px 0 5px #14325020}
+  .table-container thead th:nth-child(9),.table-container thead th:nth-child(16),.table-container thead th:nth-child(17){background:#214e79!important;color:#fff!important;z-index:10!important}
+  .table-container td:nth-child(9),.table-container td:nth-child(16){font-size:15px!important;font-weight:800!important;line-height:1.25!important;overflow-wrap:anywhere!important}
+  .table-container td:nth-child(9) *, .table-container td:nth-child(16) *{font-size:15px!important;font-weight:800!important;line-height:1.25!important;overflow-wrap:anywhere!important}
+}
+</style>
+
+
+<style id="excel-print-layout-v2">
+/* Comfortable spacing for the controls on screen */
+@media screen {
+  main{padding:14px 18px 18px!important}
+  .toolbar{gap:9px 10px!important;margin:8px 2px 10px!important;padding:8px 4px!important;align-items:center!important}
+  .toolbar button,.toolbar .upload-button{margin:2px!important;min-height:34px}
+  header{padding:14px 20px!important}
+  .table-container{margin:0 2px!important}
+}
+@media print {
+  @page{size:A4 landscape;margin:12mm 11mm 12mm 11mm}
+  html,body{margin:0!important;padding:0!important;background:#fff!important;color:#111!important}
+  main{margin:0!important;padding:0!important;width:100%!important}
+  .table-container{margin:0!important;padding:0!important;width:100%!important;max-width:100%!important;overflow:visible!important;border:0!important;max-height:none!important}
+  table{width:100%!important;min-width:0!important;max-width:100%!important;table-layout:fixed!important;border-collapse:collapse!important;border:1px solid #555!important;background:#fff!important}
+  thead{display:table-header-group!important}
+  thead th{background:#e6edf5!important;color:#111!important;border:1px solid #555!important;text-align:center!important;vertical-align:middle!important;font-family:Arial,sans-serif!important;font-size:8.5px!important;font-weight:700!important;line-height:1.2!important;padding:6px 3px!important;white-space:normal!important}
+  tbody td{border:1px solid #777!important;padding:4px 3px!important;vertical-align:middle!important;font-family:Arial,sans-serif!important;font-size:8.2px!important;line-height:1.25!important;color:#111!important;background:#fff!important;white-space:normal!important;overflow-wrap:anywhere!important}
+  tbody tr:nth-child(even) td{background:#f4f6f8!important}
+  tbody td.calculated{background:#edf2f7!important;color:#111!important;font-weight:700!important}
+  #tableBody input,#tableBody textarea{display:block!important;width:100%!important;height:auto!important;min-height:0!important;max-height:none!important;padding:0!important;margin:0!important;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;color:#111!important;font:8.2px/1.25 Arial,sans-serif!important;white-space:pre-wrap!important;overflow:visible!important}
+  #tableBody tr.print-hidden,#tableBody tr.print-empty{display:none!important}
+  #tableBody tr{break-inside:avoid!important;page-break-inside:avoid!important}
+}
+</style>
+
+<style id="final-centered-excel-print">
+@media print {
+ @page { size: A4 landscape; margin: 12mm 12mm 12mm 12mm; }
+ html, body { width:100%!important; min-height:0!important; margin:0!important; padding:0!important; background:#fff!important; }
+ body { display:block!important; }
+ main { width:100%!important; max-width:273mm!important; margin:0 auto!important; padding:0!important; }
+ .table-container { width:100%!important; max-width:273mm!important; margin:0 auto!important; padding:0!important; overflow:visible!important; }
+ .table-container table { width:100%!important; margin:0 auto!important; table-layout:fixed!important; border-collapse:collapse!important; }
+ .table-container thead th { border:1px solid #333!important; background:#dce6f1!important; color:#111!important; text-align:center!important; font-weight:700!important; }
+ .table-container tbody td { border:1px solid #555!important; }
+}
+</style>
+
+<style id="print-final-fixes">
+@media print {
+ @page { size:A4 landscape; margin:15mm 13mm 15mm 13mm; }
+ html,body { margin:0!important; padding:0!important; min-height:0!important; background:#fff!important; }
+ main { margin:0 auto!important; padding:0!important; width:100%!important; max-width:100%!important; }
+ .table-container { margin:0 auto!important; padding:0!important; width:100%!important; max-width:100%!important; overflow:visible!important; }
+ #registerTable { width:100%!important; table-layout:fixed!important; border-collapse:collapse!important; }
+ #registerTable th,#registerTable td { border:1px solid #333!important; }
+ #tableBody tr.print-hidden,#tableBody tr.print-empty { display:none!important; }
+ #tableBody input::placeholder,#tableBody textarea::placeholder { color:transparent!important; opacity:0!important; }
+ #tableBody input,#tableBody textarea { color:#111!important; }
+ #tableBody td.calculated[data-calc="Total"] { font-size:8px!important; font-weight:600!important; }
+ #tableBody td.calculated { border-left:1px solid #333!important; border-right:1px solid #333!important; }
+}
+</style>
+
+
+<style id="credit-register-excel-print-final">
+@media print {
+  @page { size: A4 landscape; margin: 13mm 12mm 13mm 12mm; }
+  html, body { width:100%!important; min-height:0!important; margin:0!important; padding:0!important; background:#fff!important; }
+  body { display:block!important; }
+  body.credit-register-printing > * { visibility:hidden!important; }
+  body.credit-register-printing main,
+  body.credit-register-printing main .table-container,
+  body.credit-register-printing main .table-container table { visibility:visible!important; }
+  body.credit-register-printing main { display:block!important; width:100%!important; max-width:none!important; margin:0 auto!important; padding:0!important; }
+  body.credit-register-printing main > *:not(.table-container) { display:none!important; }
+  body.credit-register-printing .table-container { display:block!important; width:100%!important; max-width:273mm!important; margin:0 auto!important; padding:0!important; overflow:visible!important; border:1px solid #222!important; box-sizing:border-box!important; }
+  body.credit-register-printing .table-container table { display:table!important; width:100%!important; min-width:0!important; max-width:100%!important; margin:0 auto!important; table-layout:fixed!important; border-collapse:collapse!important; border:1px solid #222!important; }
+  body.credit-register-printing #tableBody tr { display:none!important; }
+  body.credit-register-printing #tableBody tr.print-selected { display:table-row!important; break-inside:avoid!important; page-break-inside:avoid!important; }
+  body.credit-register-printing thead { display:table-header-group!important; }
+  body.credit-register-printing th, body.credit-register-printing td { border:1px solid #333!important; }
+  body.credit-register-printing thead th { background:#e6edf5!important; color:#111!important; text-align:center!important; vertical-align:middle!important; font:700 8px/1.2 Arial,sans-serif!important; padding:5px 3px!important; white-space:normal!important; }
+  body.credit-register-printing tbody td { background:#fff!important; color:#111!important; vertical-align:middle!important; font:8px/1.2 Arial,sans-serif!important; padding:4px 3px!important; white-space:normal!important; overflow-wrap:anywhere!important; }
+  body.credit-register-printing #tableBody input,
+  body.credit-register-printing #tableBody textarea { display:block!important; width:100%!important; height:auto!important; min-height:0!important; max-height:none!important; padding:0!important; margin:0!important; border:0!important; outline:0!important; box-shadow:none!important; background:transparent!important; color:#111!important; font:8px/1.2 Arial,sans-serif!important; white-space:pre-wrap!important; overflow:visible!important; }
+  body.credit-register-printing #tableBody input::placeholder,
+  body.credit-register-printing #tableBody textarea::placeholder { color:transparent!important; opacity:0!important; }
+  body.credit-register-printing thead th:nth-child(n+19),
+  body.credit-register-printing tbody td:nth-child(n+19) { display:none!important; }
+}
+</style>
+
+
+<style id="credit-register-print-authoritative">
+@media print {
+  @page { size: A4 landscape; margin: 12mm 11mm 12mm 11mm; }
+  html, body { width:100%!important; min-height:0!important; margin:0!important; padding:0!important; background:#fff!important; }
+  body.credit-register-printing { display:block!important; }
+  body.credit-register-printing > * { visibility:hidden!important; }
+  body.credit-register-printing main,
+  body.credit-register-printing main .table-container,
+  body.credit-register-printing main .table-container table { visibility:visible!important; }
+  body.credit-register-printing main { display:block!important; width:100%!important; max-width:273mm!important; margin:0 auto!important; padding:0!important; }
+  body.credit-register-printing main > *:not(.table-container) { display:none!important; }
+  body.credit-register-printing .table-container { display:block!important; width:100%!important; max-width:273mm!important; margin:0 auto!important; padding:0!important; overflow:visible!important; max-height:none!important; border:1px solid #222!important; box-sizing:border-box!important; }
+  body.credit-register-printing #registerTable,
+  body.credit-register-printing .table-container table { display:table!important; width:100%!important; min-width:0!important; max-width:100%!important; margin:0 auto!important; table-layout:fixed!important; border-collapse:collapse!important; border:1px solid #222!important; }
+  body.credit-register-printing .table-container colgroup col:nth-child(1) { width:2.8%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(2),
+  body.credit-register-printing .table-container colgroup col:nth-child(3) { width:5%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(4) { width:6%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(5) { width:8%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(6) { width:10%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(7) { width:5%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(8) { width:3.5%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(9) { width:6%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(n+10) { width:5.5%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(16) { width:6%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(17) { width:4.5%!important }
+  body.credit-register-printing .table-container colgroup col:nth-child(18) { width:5.2%!important }
+  body.credit-register-printing #tableBody tr { display:none!important; }
+  body.credit-register-printing #tableBody tr.print-selected { display:table-row!important; break-inside:avoid!important; page-break-inside:avoid!important; }
+  body.credit-register-printing thead { display:table-header-group!important; }
+  body.credit-register-printing th, body.credit-register-printing td { border:1px solid #333!important; box-sizing:border-box!important; }
+  body.credit-register-printing thead th { background:#e6edf5!important; color:#111!important; text-align:center!important; vertical-align:middle!important; font:700 8px/1.2 Arial,sans-serif!important; padding:5px 3px!important; white-space:normal!important; }
+  body.credit-register-printing tbody td { background:#fff!important; color:#111!important; vertical-align:middle!important; text-align:left!important; font:8px/1.2 Arial,sans-serif!important; padding:4px 3px!important; white-space:normal!important; overflow-wrap:anywhere!important; }
+  body.credit-register-printing tbody td:first-child { text-align:center!important; }
+  body.credit-register-printing #tableBody input,
+  body.credit-register-printing #tableBody textarea { display:block!important; width:100%!important; height:auto!important; min-height:0!important; max-height:none!important; padding:0!important; margin:0!important; border:0!important; outline:0!important; box-shadow:none!important; background:transparent!important; color:#111!important; font:8px/1.2 Arial,sans-serif!important; white-space:pre-wrap!important; overflow:visible!important; }
+  body.credit-register-printing #tableBody input::placeholder,
+  body.credit-register-printing #tableBody textarea::placeholder { color:transparent!important; opacity:0!important; }
+  body.credit-register-printing thead th:nth-child(n+19),
+  body.credit-register-printing tbody td:nth-child(n+19) { display:none!important; }
+}
+</style>
+
+
+<style id="machine-sales-style-credit-register-print">
+@media print {
+  @page { size: A4 landscape; margin: 15mm 13mm 15mm 13mm; }
+  html, body { width:auto!important; min-height:0!important; margin:0!important; padding:0!important; background:#fff!important; color:#111!important; overflow:visible!important; }
+  body.credit-register-printing > * { visibility:hidden!important; }
+  body.credit-register-printing main,
+  body.credit-register-printing main .table-container,
+  body.credit-register-printing main .table-container #creditPrintHeading,
+  body.credit-register-printing main .table-container table { visibility:visible!important; }
+  body.credit-register-printing main { display:block!important; width:100%!important; max-width:none!important; margin:0 auto!important; padding:0!important; }
+  body.credit-register-printing main > *:not(.table-container) { display:none!important; }
+  body.credit-register-printing .table-container { display:block!important; width:100%!important; max-width:273mm!important; margin:0 auto!important; padding:0!important; overflow:visible!important; max-height:none!important; height:auto!important; border:0!important; box-shadow:none!important; }
+  body.credit-register-printing #creditPrintHeading { display:block!important; width:100%!important; margin:0 auto 7mm!important; padding:0 0 3mm!important; border-bottom:1px solid #555!important; text-align:center!important; font:700 15px/1.3 Calibri,Arial,sans-serif!important; color:#111!important; }
+  body.credit-register-printing #registerTable { display:table!important; width:100%!important; max-width:100%!important; min-width:0!important; margin:0 auto!important; table-layout:fixed!important; border-collapse:collapse!important; border:1.5px solid #333!important; background:#fff!important; }
+  body.credit-register-printing #registerTable thead { display:table-header-group!important; }
+  body.credit-register-printing #registerTable th,
+  body.credit-register-printing #registerTable td { border:1px solid #555!important; box-sizing:border-box!important; text-align:center!important; vertical-align:middle!important; }
+  body.credit-register-printing #registerTable thead th { position:static!important; background:#e6edf5!important; color:#111!important; font:700 8.8px/1.2 Calibri,Arial,sans-serif!important; padding:6px 3px!important; white-space:normal!important; }
+  body.credit-register-printing #registerTable tbody td { background:#fff!important; color:#111!important; font:8.5px/1.25 Calibri,Arial,sans-serif!important; padding:5px 3px!important; white-space:normal!important; overflow-wrap:anywhere!important; }
+  body.credit-register-printing #registerTable tbody tr:nth-child(even) td { background:#f3f6fa!important; }
+  body.credit-register-printing #tableBody tr { display:none!important; }
+  body.credit-register-printing #tableBody tr.print-selected { display:table-row!important; break-inside:avoid!important; page-break-inside:avoid!important; }
+  body.credit-register-printing #registerTable input,
+  body.credit-register-printing #registerTable textarea { display:block!important; width:100%!important; max-width:100%!important; height:auto!important; min-height:16px!important; margin:0!important; padding:0!important; border:0!important; outline:0!important; box-shadow:none!important; background:transparent!important; color:#111!important; font:8.5px/1.25 Calibri,Arial,sans-serif!important; white-space:normal!important; overflow-wrap:anywhere!important; }
+  body.credit-register-printing #registerTable input::placeholder,
+  body.credit-register-printing #registerTable textarea::placeholder { color:transparent!important; opacity:0!important; }
+  body.credit-register-printing #registerTable .optional-payment-column[hidden] { display:none!important; }
+  body.credit-register-printing #registerTable th:nth-child(n+19),
+  body.credit-register-printing #registerTable td:nth-child(n+19) { display:none!important; }
+  body.credit-register-printing #registerTable tr { break-inside:avoid!important; page-break-inside:avoid!important; }
+}
+</style>
+
+</head>
+
+<body>
+
+<header>
+  <h1>Credit / Supply Register</h1>
+  <p>Enter and edit records directly in the table.</p>
+</header>
+
+<main>
+
+  <!-- Dashboard -->
+  <section class="dashboard">
+    <div class="card">
+      <span>Total Sales</span>
+      <strong id="totalSales">₹0.00</strong>
+    </div>
+
+    <div class="card">
+      <span>Payment Received 1</span>
+      <strong id="totalPayment1">₹0.00</strong>
+    </div>
+
+    <div class="card">
+      <span>Payment Received 2</span>
+      <strong id="totalPayment2">₹0.00</strong>
+    </div>
+
+    <div class="card">
+      <span>Payment Received 3</span>
+      <strong id="totalPayment3">₹0.00</strong>
+    </div>
+
+    <div class="card extra-payment-summary payment-4-summary"><span>Payment Received 4</span><strong id="totalPayment4">₹0.00</strong></div>
+    <div class="card extra-payment-summary payment-5-summary"><span>Payment Received 5</span><strong id="totalPayment5">₹0.00</strong></div>
+    <div class="card extra-payment-summary payment-6-summary"><span>Payment Received 6</span><strong id="totalPayment6">₹0.00</strong></div>
+
+    <div class="card">
+      <span>Total Balance</span>
+      <strong id="totalBalance">₹0.00</strong>
+    </div>
+
+    <div class="card">
+      <span>Paid Records</span>
+      <strong id="paidCount">0</strong>
+    </div>
+
+    <div class="card">
+      <span>Pending / Overdue</span>
+      <strong id="pendingCount">0 / 0</strong>
+    </div>
+  </section>
+
+  <!-- Buttons -->
+  <div class="toolbar">
+    <button type="button" id="editModeToggle" class="green" aria-pressed="true">Edit: ON</button>
+    <button type="button" class="gray payment-toggle" data-payment-toggle="4">＋ Payment 4</button>
+    <button type="button" class="gray payment-toggle" data-payment-toggle="5">＋ Payment 5</button>
+    <button type="button" class="gray payment-toggle" data-payment-toggle="6">＋ Payment 6</button>
+    <button type="button" id="addRows">+ Add 20 Rows</button>
+
+    <label class="upload-button green">
+      Upload Excel / CSV
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+    </label>
+
+    <button type="button" id="downloadExcel">
+      Download Excel
+    </button>
+    <input id="registerSearch" type="search" placeholder="Search customer, bill, item, phone..." style="min-width:230px;padding:8px;border:1px solid #cbd5e1;border-radius:5px">
+    <label style="display:flex;align-items:center;gap:5px;font-size:12px;font-weight:bold">Print SL:
+      <input id="printFrom" type="number" min="1" value="1" placeholder="From" style="width:65px;padding:7px;border:1px solid #cbd5e1;border-radius:4px">
+      to <input id="printTo" type="number" min="1" placeholder="To" style="width:65px;padding:7px;border:1px solid #cbd5e1;border-radius:4px">
+    </label>
+    <button type="button" id="printRange" class="gray">Print SL Range</button>
+    <button type="button" id="printAll" class="gray">Print All</button>
+
+    <button type="button" class="gray" id="downloadTemplate">
+      Download Blank Template
+    </button>
+  </div>
+
+  <p class="help">
+    Click a cell to type. Use <b>Tab</b> for the next cell or
+    <b>Enter</b> for the next row. You can paste multiple cells from Excel.
+    Dates: <b>DD-MM-YYYY</b>.
+  </p>
+
+  <p class="help">
+    <b>Total = Rate × Qty</b> &nbsp;|&nbsp;
+    <b>Balance = Total − Payment 1 − Payment 2 − Payment 3 − Payment 4 − Payment 5 − Payment 6</b>.
+    Blue cells are calculated automatically.
+  </p>
+
+  <div id="message" aria-live="polite"></div>
+
+  <!-- Register -->
+  <div class="table-container">
+    <div id="creditPrintHeading">Credit / Supply Register</div>
+    <table id="registerTable">
+      <colgroup>
+        <col style="width:3%">
+        <col style="width:7%">
+        <col style="width:7%">
+        <col style="width:8%">
+        <col style="width:9%">
+        <col style="width:12%">
+        <col style="width:6%">
+        <col style="width:4%">
+        <col style="width:7%">
+        <col style="width:6%">
+        <col style="width:6%">
+        <col style="width:6%">
+        <col style="width:7%">
+        <col style="width:8%">
+        <col style="width:6%">
+        <col style="width:6%">
+        <col style="width:4%">
+        <col style="width:3%">
+      </colgroup>
+
+      <thead>
+        <tr>
+          <th>S.No.</th>
+          <th>Order No.</th>
+          <th>Bill No.</th>
+          <th>Bill Date</th>
+          <th>Customer</th>
+          <th>Item</th>
+          <th>Rate</th>
+          <th>Qty</th>
+          <th>Total</th>
+          <th>Payment Received 1</th>
+          <th>Payment Received 2</th>
+          <th>Payment Received 3</th>
+          <th class="optional-payment-column payment-4-column">Payment Received 4</th>
+          <th class="optional-payment-column payment-5-column">Payment Received 5</th>
+          <th class="optional-payment-column payment-6-column">Payment Received 6</th>
+          <th>Balance / Due</th>
+          <th>Due Date</th>
+          <th>Remarks</th>
+          <th>Phone Number</th>
+          <th>WhatsApp</th>
+          <th>Del.</th>
+        </tr>
+      </thead>
+
+      <tbody id="tableBody"></tbody>
+    </table>
+  </div>
+
+  <div class="total-line" id="totalLine">
+    Total Sales: ₹0.00 | Total Received: ₹0.00 | Balance: ₹0.00
+  </div>
+
+</main>
+
+<script>
+(() => {
+  /*
+    Uses the same storage key as the previous version.
+    Old "received" data remains Payment Received 1.
+  */
+  const STORAGE_KEY = "excel_style_credit_register_v1";
+  const LEGACY_STORAGE_KEY = "excel_style_others_register_v1";
+
+  const $ = id => document.getElementById(id);
+  let editMode = true;
+
+  function applyEditMode() {
+    $("editModeToggle").textContent = editMode ? "Edit: ON" : "Edit: OFF";
+    $("editModeToggle").classList.toggle("edit-off", !editMode);
+    $("editModeToggle").setAttribute("aria-pressed", String(editMode));
+    $("addRows").disabled = !editMode;
+    $("fileInput").disabled = !editMode;
+    document.querySelectorAll("#tableBody .cell").forEach(el => {
+      el.disabled = !editMode;
+    });
+    document.querySelectorAll("#tableBody [data-delete-row]").forEach(el => {
+      el.disabled = !editMode;
+    });
+    const uploadLabel = document.querySelector(".upload-button");
+    if (uploadLabel) uploadLabel.style.opacity = editMode ? "1" : ".45";
+    if (!editMode) $("message").textContent = "Edit mode is OFF. Turn it ON to change records.";
+    else $("message").textContent = "Edit mode is ON. You can edit records.";
+  }
+
+  $("editModeToggle").addEventListener("click", () => {
+    editMode = !editMode;
+    applyEditMode();
+  });
+
+  // Reveal/hide each optional payment independently, one at a time.
+  document.querySelectorAll("[data-payment-toggle]").forEach(button => {
+    const paymentNo = button.dataset.paymentToggle;
+    const bodyClass = `show-payment-${paymentNo}`;
+    button.addEventListener("click", () => {
+      const visible = document.body.classList.toggle(bodyClass);
+      button.textContent = visible ? `− Hide Payment ${paymentNo}` : `＋ Payment ${paymentNo}`;
+      button.setAttribute("aria-expanded", String(visible));
+    });
+  });
+
+  /*
+    Calculated columns have key: null.
+    Their positions are retained when pasting from Excel.
+  */
+  const columns = [
+    { key: "orderNo", label: "Order No." },
+    { key: "billNo", label: "Bill No." },
+    { key: "billDate", label: "Bill Date" },
+    { key: "customer", label: "Customer" },
+    { key: "item", label: "Item" },
+    { key: "rate", label: "Rate" },
+    { key: "qty", label: "Qty" },
+    { key: null, label: "Total" },
+    { key: "received", label: "Payment Received 1" },
+    { key: "received2", label: "Payment Received 2" },
+    { key: "received3", label: "Payment Received 3" },
+    { key: "received4", label: "Payment Received 4" },
+    { key: "received5", label: "Payment Received 5" },
+    { key: "received6", label: "Payment Received 6" },
+    { key: null, label: "Balance" },
+    { key: "dueDate", label: "Due Date" },
+    { key: "remarks", label: "Remarks" },
+    { key: "phone", label: "Phone Number" }
+  ];
+
+  const numericKeys = [
+    "rate",
+    "qty",
+    "received",
+    "received2",
+    "received3",
+    "received4",
+    "received5",
+    "received6"
+  ];
+
+  const dateKeys = ["billDate", "dueDate"];
+
+  function emptyRow() {
+    return {
+      orderNo: "",
+      billNo: "",
+      billDate: "",
+      customer: "",
+      item: "",
+      rate: "",
+      qty: "",
+      received: "",
+      receivedRemark: "",
+      received2: "",
+      received2Remark: "",
+      received3: "",
+      received3Remark: "",
+      received4: "",
+      received4Remark: "",
+      received5: "",
+      received5Remark: "",
+      received6: "",
+      received6Remark: "",
+      dueDate: "",
+      remarks: "",
+      phone: ""
+    };
+  }
+
+  let rows = [];
+
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY) || "[]"
+    );
+
+    if (Array.isArray(saved)) {
+      rows = saved.map(row => ({
+        ...emptyRow(),
+        ...row
+      }));
+    }
+  } catch (error) {
+    alert("Saved data could not be read. Please check browser storage.");
+  }
+
+  if (!rows.length) {
+    rows = Array.from({ length: 20 }, emptyRow);
+  }
+
+  // A bill is eligible for date sorting only after all five required fields exist.
+  // IMPORTANT: Bill Date is NOT a unique key. Multiple bills may have the exact same date.
+  // Keep every row (including same-date rows) and use original position as a stable tie-breaker.
+  // Incomplete drafts stay below completed bills; one blank entry stays at top.
+  function isReadyToSort(row) {
+    const parsed = parseDate(row.billDate);
+    return Boolean(parsed && String(row.customer || "").trim() &&
+      String(row.item || "").trim() && String(row.rate ?? "").trim() && validNumber(row.rate) &&
+      String(row.qty ?? "").trim() && validNumber(row.qty));
+  }
+
+  function sortRowsByBillDate() {
+    // Always keep a real blank entry row in the data model. Creating a temporary
+    // blank only inside the sorter meant the DOM reorder had no matching table row.
+    if (!rows.some(row => !hasData(row))) rows.push(emptyRow());
+    const sourceRows = rows.slice();
+    const firstBlank = sourceRows.find(row => !hasData(row));
+    const completed = sourceRows
+      .map((row, originalIndex) => ({ row, originalIndex, date: parseDate(row.billDate) }))
+      .filter(entry => entry.row !== firstBlank && isReadyToSort(entry.row))
+      .sort((a, b) => {
+        // Descending date; equal dates are both allowed and retain their existing order.
+        const byDate = b.date.localeCompare(a.date);
+        return byDate !== 0 ? byDate : a.originalIndex - b.originalIndex;
+      })
+      .map(entry => entry.row);
+    const drafts = sourceRows.filter(row => row !== firstBlank && !isReadyToSort(row) && hasData(row));
+    const spareBlanks = sourceRows.filter(row => !hasData(row) && row !== firstBlank);
+    // Do not deduplicate by bill date: same-date bills are separate records.
+    rows = [firstBlank, ...completed, ...drafts, ...spareBlanks];
+  }
+
+  // Track user activity so background sync never steals a click or input focus.
+  let lastUserActivity = Date.now();
+  const markUserActivity = () => { lastUserActivity = Date.now(); };
+  ["pointerdown", "keydown", "input", "change", "focusin"].forEach(type =>
+    document.addEventListener(type, markUserActivity, true)
+  );
+
+  sortRowsByBillDate();
+
+  function number(value) {
+    const cleaned = String(value ?? "").replace(/[₹,\s]/g, "");
+
+    if (!cleaned) return 0;
+
+    const result = Number(cleaned);
+
+    return Number.isFinite(result) && result >= 0 ? result : 0;
+  }
+
+  function validNumber(value) {
+    const cleaned = String(value ?? "").replace(/[₹,\s]/g, "");
+
+    if (!cleaned) return true;
+
+    const result = Number(cleaned);
+
+    return Number.isFinite(result) && result >= 0;
+  }
+
+  function round(value) {
+    return Math.round((value + Number.EPSILON) * 100) / 100;
+  }
+
+  function total(row) {
+    return round(number(row.rate) * number(row.qty));
+  }
+
+  function balance(row) {
+    return round(
+      total(row) -
+      number(row.received) -
+      number(row.received2) -
+      number(row.received3) -
+      number(row.received4) -
+      number(row.received5) -
+      number(row.received6)
+    );
+  }
+
+  function money(value) {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR"
+    }).format(value || 0);
+  }
+
+  function hasData(row) {
+    return Object.keys(emptyRow()).some(
+      key => String(row[key] ?? "").trim() !== ""
+    );
+  }
+
+  function parseDate(value) {
+    const text = String(value ?? "").trim();
+
+    if (!text) return "";
+
+    let year;
+    let month;
+    let day;
+
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+      [year, month, day] = text.split("-").map(Number);
+    } else if (/^\d{1,2}[-\/]\d{1,2}[-\/]\d{4}$/.test(text)) {
+      [day, month, year] = text.split(/[-\/]/).map(Number);
+    } else {
+      return null;
+    }
+
+    const date = new Date(Date.UTC(year, month - 1, day));
+
+    if (
+      date.getUTCFullYear() !== year ||
+      date.getUTCMonth() !== month - 1 ||
+      date.getUTCDate() !== day
+    ) {
+      return null;
+    }
+
+    return [
+      year,
+      String(month).padStart(2, "0"),
+      String(day).padStart(2, "0")
+    ].join("-");
+  }
+
+  function displayDate(value) {
+    const iso = parseDate(value);
+    if (!iso) return String(value ?? "");
+    const [y, m, d] = iso.split("-");
+    return `${d}-${m}-${y}`;
+  }
+
+  function today() {
+    const date = new Date();
+
+    return [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, "0"),
+      String(date.getDate()).padStart(2, "0")
+    ].join("-");
+  }
+
+  function status(row) {
+    if (!hasData(row)) return "";
+
+    const hasAmount = [
+      "rate",
+      "qty",
+      "received",
+      "received2",
+      "received3",
+      "received4",
+      "received5",
+      "received6"
+    ].some(key => String(row[key] ?? "").trim() !== "");
+
+    if (!hasAmount) return "";
+
+    if (numericKeys.some(key => !validNumber(row[key]))) {
+      return "";
+    }
+
+    if (balance(row) <= 0) return "Paid";
+
+    const dueDate = parseDate(row.dueDate);
+
+    if (dueDate && dueDate < today()) {
+      return "Overdue";
+    }
+
+    return "Pending";
+  }
+
+  let saveTimer;
+  let localWritePending = false;
+  let lastSharedSnapshot = "";
+
+  async function saveNow() {
+    clearTimeout(saveTimer);
+    try {
+      localWritePending = true;
+      const response = await fetch("/api/data/credit_register", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(rows)
+      });
+      if (!response.ok) throw new Error("Database save failed");
+      $("message").textContent = "Saved to shared database.";
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
+      lastSharedSnapshot = JSON.stringify(rows);
+      localWritePending = false;
+      return true;
+    } catch (error) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(rows)); } catch (_) {}
+      $("message").textContent = "Server unavailable: saved only in this browser.";
+      localWritePending = false;
+      return false;
+    }
+  }
+
+  function scheduleSave() {
+    localWritePending = true;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 300);
+  }
+
+  function makeInput(rowIndex, columnIndex, row) {
+    const column = columns[columnIndex];
+
+    // Payment 1-6: amount on top, separate multiline remark below.
+    const paymentRemarkKeys = {
+      received: "receivedRemark",
+      received2: "received2Remark",
+      received3: "received3Remark",
+      received4: "received4Remark",
+      received5: "received5Remark",
+      received6: "received6Remark"
+    };
+    if (paymentRemarkKeys[column.key]) {
+      const wrap = document.createElement("div");
+      wrap.className = "payment-cell-wrap";
+      const amount = document.createElement("input");
+      amount.type = "text";
+      amount.className = "cell payment-amount";
+      amount.inputMode = "decimal";
+      amount.placeholder = "₹ Amount";
+      amount.value = row[column.key] ?? "";
+      amount.dataset.row = rowIndex;
+      amount.dataset.col = columnIndex;
+      amount.dataset.key = column.key;
+      amount.setAttribute("aria-label", `${column.label} amount, row ${rowIndex + 1}`);
+      if (!validNumber(amount.value)) amount.classList.add("invalid");
+
+      const note = document.createElement("textarea");
+      note.className = "cell payment-note";
+      note.rows = 2;
+      note.placeholder = "Remark / date / mode / note...";
+      note.value = row[paymentRemarkKeys[column.key]] ?? "";
+      note.dataset.row = rowIndex;
+      note.dataset.col = columnIndex;
+      note.dataset.key = paymentRemarkKeys[column.key];
+      note.setAttribute("aria-label", `${column.label} remark, row ${rowIndex + 1}`);
+      wrap.append(amount, note);
+      return wrap;
+    }
+
+    const input = document.createElement(["item","customer"].includes(column.key) ? "textarea" : "input");
+    input.className = "cell" + (column.key === "item" ? " item-cell" : column.key === "customer" ? " customer-cell" : "");
+    if (!["item","customer"].includes(column.key)) input.type = column.key === "phone" ? "tel" : "text";
+    if (column.key === "phone") { input.inputMode = "tel"; input.placeholder = "Mobile number"; }
+    if (column.key === "item") { input.rows = 2; input.placeholder = "Enter item details..."; }
+    if (column.key === "customer") { input.rows = 2; input.placeholder = "Customer name / second line..."; }
+    input.value = dateKeys.includes(column.key) ? displayDate(row[column.key]) : (row[column.key] ?? "");
+    input.dataset.row = rowIndex;
+    input.dataset.col = columnIndex;
+    input.dataset.key = column.key;
+    input.setAttribute("aria-label", `${column.label}, row ${rowIndex + 1}`);
+    if (numericKeys.includes(column.key)) {
+      input.inputMode = "decimal";
+      if (!validNumber(input.value)) input.classList.add("invalid");
+    }
+    if (dateKeys.includes(column.key)) {
+      input.placeholder = "DD-MM-YYYY";
+      input.inputMode = "numeric";
+      if (input.value && !parseDate(input.value)) input.classList.add("invalid");
+    }
+    return input;
+  }
+
+  function renderTable() {
+    sortRowsByBillDate();
+    const fragment = document.createDocumentFragment();
+
+    rows.forEach((row, rowIndex) => {
+      const tr = document.createElement("tr");
+      tr.dataset.row = rowIndex;
+
+      const serial = document.createElement("td");
+      serial.className = "serial";
+      serial.textContent = rowIndex + 1;
+      tr.appendChild(serial);
+
+      columns.forEach((column, columnIndex) => {
+        const td = document.createElement("td");
+        if (["received4", "received5", "received6"].includes(column.key)) {
+          td.classList.add("optional-payment-column", `payment-${Number(column.key.replace("received", ""))}-column`);
+        }
+
+        if (column.key) {
+          td.appendChild(
+            makeInput(rowIndex, columnIndex, row)
+          );
+        } else {
+          td.className = "calculated";
+          td.dataset.calc = column.label;
+        }
+
+        tr.appendChild(td);
+      });
+
+      const whatsappCell = document.createElement("td");
+      whatsappCell.className = "whatsapp-cell";
+      const whatsappButton = document.createElement("button");
+      whatsappButton.type = "button";
+      whatsappButton.className = "whatsapp-button";
+      whatsappButton.textContent = "Share";
+      whatsappButton.dataset.whatsappRow = rowIndex;
+      whatsappButton.setAttribute("aria-label", `Share row ${rowIndex + 1} on WhatsApp`);
+      whatsappCell.appendChild(whatsappButton);
+      tr.appendChild(whatsappCell);
+
+      const deleteCell = document.createElement("td");
+      deleteCell.className = "delete-cell";
+
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "×";
+      button.dataset.deleteRow = rowIndex;
+
+      button.setAttribute(
+        "aria-label",
+        `Delete row ${rowIndex + 1}`
+      );
+
+      deleteCell.appendChild(button);
+      tr.appendChild(deleteCell);
+
+      fragment.appendChild(tr);
+    });
+
+    $("tableBody").replaceChildren(fragment);
+    applyEditMode();
+    updateAllCalculations();
+  }
+
+  function updateRowCalculation(rowIndex) {
+    const row = rows[rowIndex];
+
+    const tr = $("tableBody").querySelector(
+      `tr[data-row="${rowIndex}"]`
+    );
+
+    if (!row || !tr) return;
+
+    const empty = !hasData(row);
+
+    const totalCell = tr.querySelector(
+      '[data-calc="Total"]'
+    );
+
+    const balanceCell = tr.querySelector(
+      '[data-calc="Balance"]'
+    );
+
+    const invalid = numericKeys.some(
+      key => !validNumber(row[key])
+    );
+
+    totalCell.textContent = empty ? "" : invalid ? "Invalid" : money(total(row));
+    balanceCell.textContent = empty ? "" : invalid ? "Invalid" : money(balance(row));
+
+    totalCell.title = totalCell.textContent;
+    balanceCell.title = balanceCell.textContent;
+  }
+
+  function updateDashboard() {
+    let sales = 0;
+    let payment1 = 0;
+    let payment2 = 0;
+    let payment3 = 0;
+    let payment4 = 0;
+    let payment5 = 0;
+    let payment6 = 0;
+    let due = 0;
+
+    let paid = 0;
+    let pending = 0;
+    let overdue = 0;
+    let invalidRows = 0;
+
+    rows.forEach(row => {
+      if (!hasData(row)) return;
+
+      if (numericKeys.some(key => !validNumber(row[key]))) {
+        invalidRows++;
+        return;
+      }
+
+      sales += total(row);
+      payment1 += number(row.received);
+      payment2 += number(row.received2);
+      payment3 += number(row.received3);
+      payment4 += number(row.received4);
+      payment5 += number(row.received5);
+      payment6 += number(row.received6);
+      due += balance(row);
+
+      const rowStatus = status(row);
+
+      if (rowStatus === "Paid") paid++;
+
+      if (rowStatus === "Pending") pending++;
+
+      if (rowStatus === "Overdue") {
+        pending++;
+        overdue++;
+      }
+    });
+
+    $("totalSales").textContent = money(sales);
+    $("totalPayment1").textContent = money(payment1);
+    $("totalPayment2").textContent = money(payment2);
+    $("totalPayment3").textContent = money(payment3);
+    $("totalPayment4").textContent = money(payment4);
+    $("totalPayment5").textContent = money(payment5);
+    $("totalPayment6").textContent = money(payment6);
+    $("totalBalance").textContent = money(due);
+    $("paidCount").textContent = paid;
+    $("pendingCount").textContent = `${pending} / ${overdue}`;
+
+    const totalReceived = payment1 + payment2 + payment3 + payment4 + payment5 + payment6;
+
+    $("totalLine").textContent =
+      `Total Sales: ${money(sales)} | ` +
+      `Total Received: ${money(totalReceived)} | ` +
+      `Balance: ${money(due)}` +
+      (invalidRows ? ` | Invalid rows excluded: ${invalidRows}` : "");
+  }
+
+  function updateAllCalculations() {
+    rows.forEach((_, index) => {
+      updateRowCalculation(index);
+    });
+
+    updateDashboard();
+  }
+
+  $("tableBody").addEventListener("input", event => {
+    if (!editMode) return;
+    const input = event.target;
+
+    if (!input.classList.contains("cell")) return;
+
+    const rowIndex = Number(input.dataset.row);
+    const key = input.dataset.key;
+
+    if (key === "billDate") {
+      const raw = input.value;
+      const digits = raw.replace(/\D/g, "").slice(0, 8);
+      let formatted = digits;
+      if (digits.length > 4) formatted = `${digits.slice(0,2)}-${digits.slice(2,4)}-${digits.slice(4)}`;
+      else if (digits.length > 2) formatted = `${digits.slice(0,2)}-${digits.slice(2)}`;
+      if (formatted !== raw) {
+        const oldCaret = input.selectionStart ?? raw.length;
+        const digitsBefore = raw.slice(0, oldCaret).replace(/\D/g, "").length;
+        input.value = formatted;
+        let caret = digitsBefore + (digitsBefore > 2 ? 1 : 0) + (digitsBefore > 4 ? 1 : 0);
+        input.setSelectionRange(Math.min(caret, formatted.length), Math.min(caret, formatted.length));
+      }
+    }
+    rows[rowIndex][key] = input.value;
+
+    if (numericKeys.includes(key)) {
+      input.classList.toggle(
+        "invalid",
+        !validNumber(input.value)
+      );
+    }
+
+    updateRowCalculation(rowIndex);
+    updateDashboard();
+
+    // As soon as the last required field is entered, sort immediately without
+    // waiting for focusout. Keep a real blank row at the top for the next bill.
+    if (["billDate", "customer", "item", "rate", "qty"].includes(key) && isReadyToSort(rows[rowIndex])) {
+      if (!rows.some(row => !hasData(row))) rows.push(emptyRow());
+      const rowsBeforeInputSort = rows.slice();
+      sortRowsByBillDate();
+      const orderChanged = rows.some((row, index) => row !== rowsBeforeInputSort[index]);
+      if (orderChanged) {
+        queueMicrotask(() => reorderExistingRows(rowsBeforeInputSort));
+      }
+    }
+    scheduleSave();
+  });
+
+  // Reorder existing TR nodes instead of rebuilding the table. This keeps
+  // the user's click target and inputs alive while a completed bill is sorted.
+  function reorderExistingRows(previousRows) {
+    const body = $("tableBody");
+    const existing = new Map();
+    [...body.querySelectorAll(":scope > tr")].forEach(tr => {
+      const oldIndex = Number(tr.dataset.row);
+      const rowObject = previousRows[oldIndex];
+      if (rowObject) existing.set(rowObject, tr);
+    });
+    const fragment = document.createDocumentFragment();
+    rows.forEach((row, newIndex) => {
+      const tr = existing.get(row);
+      if (!tr) return;
+      tr.dataset.row = newIndex;
+      tr.querySelectorAll("[data-row]").forEach(el => { el.dataset.row = newIndex; });
+      const serial = tr.querySelector("td.serial");
+      if (serial) {
+        const completedIndex = rows.slice(0, newIndex + 1).filter(isReadyToSort).length;
+        serial.textContent = isReadyToSort(row) ? String(completedIndex) : "";
+      }
+      fragment.appendChild(tr);
+    });
+    body.appendChild(fragment);
+    updateAllCalculations();
+  }
+
+  $("tableBody").addEventListener("focusout", event => {
+    if (!editMode) return;
+    const input = event.target;
+    if (!input.classList.contains("cell")) return;
+
+    const rowIndex = Number(input.dataset.row);
+    const key = input.dataset.key;
+    const value = input.value.trim();
+
+    if (numericKeys.includes(key)) {
+      const valid = validNumber(value);
+      input.classList.toggle("invalid", !valid);
+      if (!valid) {
+        $("message").textContent = `Row ${rowIndex + 1}: enter a valid non-negative number.`;
+      }
+    }
+
+    // Normalize dates only when the date field loses focus.
+    if (dateKeys.includes(key) && value) {
+      const date = parseDate(value);
+      if (!date) {
+        input.classList.add("invalid");
+        $("message").textContent = `Row ${rowIndex + 1}: use DD-MM-YYYY for dates.`;
+        return;
+      }
+      input.classList.remove("invalid");
+      input.value = displayDate(date);
+      rows[rowIndex][key] = displayDate(date);
+    }
+
+    // Sorting must be triggered when ANY required field is completed,
+    // not just when Bill Date loses focus. Equal dates are valid separate bills.
+    if (["billDate", "customer", "item", "rate", "qty"].includes(key)) {
+      const currentRow = rows[rowIndex];
+      const wasReady = isReadyToSort(currentRow);
+      if (wasReady) {
+        if (!rows.some(row => !hasData(row))) rows.push(emptyRow());
+        const rowsBeforeSort = rows.slice();
+        sortRowsByBillDate();
+        const changed = rows.some((row, index) => row !== rowsBeforeSort[index]);
+        if (changed) {
+          // Let the browser finish the click/focus transition first, then move
+          // the existing row elements. No table re-render and no duplicate-date rejection.
+          setTimeout(() => reorderExistingRows(rowsBeforeSort), 0);
+        }
+      }
+    }
+
+    updateDashboard();
+    scheduleSave();
+  });
+
+  // Enter moves to the same column in the next row.
+  $("tableBody").addEventListener("keydown", event => {
+    if (event.key !== "Enter") return;
+
+    const input = event.target;
+
+    if (!input.classList.contains("cell")) return;
+
+    event.preventDefault();
+
+    const rowIndex = Number(input.dataset.row);
+    const columnIndex = Number(input.dataset.col);
+    const nextRow = rowIndex + 1;
+
+    if (nextRow >= rows.length) {
+      rows.push(
+        ...Array.from({ length: 20 }, emptyRow)
+      );
+
+      renderTable();
+      scheduleSave();
+    }
+
+    const next = $("tableBody").querySelector(
+      `input[data-row="${nextRow}"][data-col="${columnIndex}"]`
+    );
+
+    if (next) {
+      next.focus();
+      next.select();
+    }
+  });
+
+  // Paste multiple cells from Excel.
+  $("tableBody").addEventListener("paste", event => {
+    const input = event.target;
+
+    if (!input.classList.contains("cell")) return;
+
+    const text = event.clipboardData.getData("text/plain");
+
+    if (!text.includes("\t") && !text.includes("\n")) {
+      return;
+    }
+
+    event.preventDefault();
+
+    const startRow = Number(input.dataset.row);
+    const startCol = Number(input.dataset.col);
+
+    const pastedRows = text
+      .replace(/\r\n/g, "\n")
+      .replace(/\r/g, "\n")
+      .split("\n");
+
+    if (pastedRows[pastedRows.length - 1] === "") {
+      pastedRows.pop();
+    }
+
+    while (rows.length < startRow + pastedRows.length) {
+      rows.push(emptyRow());
+    }
+
+    pastedRows.forEach((line, rowOffset) => {
+      line.split("\t").forEach((value, colOffset) => {
+        const column = columns[startCol + colOffset];
+
+        // Calculated columns are skipped but keep their positions.
+        if (!column || !column.key) return;
+
+        rows[startRow + rowOffset][column.key] = value.trim();
+      });
+    });
+
+    renderTable();
+    saveNow();
+
+    const target = $("tableBody").querySelector(
+      `input[data-row="${startRow}"][data-col="${startCol}"]`
+    );
+
+    if (target) target.focus();
+
+    $("message").textContent =
+      "Cells pasted. Please check dates and amounts. Calculated cells were skipped.";
+  });
+
+  function shareCreditRowOnWhatsApp(rowIndex) {
+    const row = rows[rowIndex];
+    if (!row) return;
+    let phone = String(row.phone || "").replace(/\D/g, "");
+    if (!phone) {
+      alert("Please enter the customer's phone number first.");
+      const phoneInput = $("tableBody").querySelector(`input[data-row="${rowIndex}"][data-key="phone"]`);
+      if (phoneInput) phoneInput.focus();
+      return;
+    }
+    // For Indian 10-digit mobile numbers, add country code 91.
+    if (phone.length === 10) phone = "91" + phone;
+    const lines = [
+      "MULTI PLAZA – CREDIT / SUPPLY DETAILS",
+      `Order No.: ${row.orderNo || "-"}`,
+      `Bill No.: ${row.billNo || "-"}`,
+      `Bill Date: ${displayDate(row.billDate) || "-"}`,
+      `Customer: ${row.customer || "-"}`,
+      `Item: ${row.item || "-"}`,
+      `Rate: ${row.rate || "-"}`,
+      `Quantity: ${row.qty || "-"}`,
+      `Total: ${money(total(row))}`,
+      `Payment 1: ${row.received || 0}${row.receivedRemark ? " (" + row.receivedRemark + ")" : ""}`,
+      `Payment 2: ${row.received2 || 0}${row.received2Remark ? " (" + row.received2Remark + ")" : ""}`,
+      `Payment 3: ${row.received3 || 0}${row.received3Remark ? " (" + row.received3Remark + ")" : ""}`,
+      `Payment 4: ${row.received4 || 0}${row.received4Remark ? " (" + row.received4Remark + ")" : ""}`,
+      `Payment 5: ${row.received5 || 0}${row.received5Remark ? " (" + row.received5Remark + ")" : ""}`,
+      `Payment 6: ${row.received6 || 0}${row.received6Remark ? " (" + row.received6Remark + ")" : ""}`,
+      `Balance / Due: ${money(balance(row))}`,
+      `Due Date: ${displayDate(row.dueDate) || "-"}`,
+      `Remarks: ${row.remarks || "-"}`,
+      "",
+      "Multi Plaza"
+    ];
+    const url = `https://wa.me/${phone}?text=${encodeURIComponent(lines.join("\n"))}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
+  // WhatsApp sharing works in view mode too; deletion remains edit-mode only.
+  $("tableBody").addEventListener("click", event => {
+    const shareIndex = event.target.dataset.whatsappRow;
+    if (shareIndex !== undefined) {
+      shareCreditRowOnWhatsApp(Number(shareIndex));
+      return;
+    }
+    if (!editMode) return;
+    const index = event.target.dataset.deleteRow;
+
+    if (index === undefined) return;
+
+    const rowIndex = Number(index);
+
+    if (
+      hasData(rows[rowIndex]) &&
+      !confirm(`Delete row ${rowIndex + 1}?`)
+    ) {
+      return;
+    }
+
+    rows.splice(rowIndex, 1);
+
+    if (!rows.length) {
+      rows.push(emptyRow());
+    }
+
+    renderTable();
+    saveNow();
+  });
+
+  $("addRows").addEventListener("click", () => {
+    if (!editMode) return;
+    rows.push(
+      ...Array.from({ length: 20 }, emptyRow)
+    );
+
+    renderTable();
+    saveNow();
+
+    $("message").textContent = "20 rows added.";
+  });
+
+  function checkExcel() {
+    if (typeof XLSX === "undefined") {
+      alert(
+        "Excel library could not load. Please check your internet connection."
+      );
+
+      return false;
+    }
+
+    return true;
+  }
+
+  const excelHeaders = [
+    "S.No.",
+    "Order No.",
+    "Bill No.",
+    "Bill Date",
+    "Customer",
+    "Item",
+    "Rate",
+    "Qty",
+    "Total",
+    "Payment Received 1",
+    "Payment Received 2",
+    "Payment Received 3",
+    "Payment Received 4",
+    "Payment Received 5",
+    "Payment Received 6",
+    "Balance",
+    "Due Date",
+    "Remarks",
+    "Phone Number"
+  ];
+
+  function downloadWorkbook(data, filename) {
+    if (!checkExcel()) return;
+
+    const worksheet = XLSX.utils.aoa_to_sheet([
+      excelHeaders,
+      ...data
+    ]);
+
+    worksheet["!cols"] = excelHeaders.map(
+      () => ({ wch: 18 })
+    );
+
+    const workbook = XLSX.utils.book_new();
+
+    XLSX.utils.book_append_sheet(
+      workbook,
+      worksheet,
+      "Register"
+    );
+
+    XLSX.writeFile(workbook, filename);
+  }
+
+  $("downloadTemplate").addEventListener("click", () => {
+    downloadWorkbook([], "register-template.xlsx");
+  });
+
+  $("downloadExcel").addEventListener("click", () => {
+    const invalid = rows.some(row =>
+      hasData(row) &&
+      numericKeys.some(key => !validNumber(row[key]))
+    );
+
+    if (invalid) {
+      alert("Please correct the red number cells before downloading.");
+      return;
+    }
+
+    const data = rows
+      .filter(hasData)
+      .map((row, index) => [
+        index + 1,
+        row.orderNo,
+        row.billNo,
+        row.billDate,
+        row.customer,
+        row.item,
+        number(row.rate),
+        number(row.qty),
+        total(row),
+        number(row.received),
+        number(row.received2),
+        number(row.received3),
+        number(row.received4),
+        number(row.received5),
+        number(row.received6),
+        balance(row),
+        row.dueDate,
+        row.remarks,
+        row.phone
+      ]);
+
+    downloadWorkbook(data, "credit-supply-register.xlsx");
+  });
+
+  function normalize(value) {
+    return String(value ?? "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
+  }
+
+  function excelDate(value, date1904) {
+    if (
+      value === "" ||
+      value === null ||
+      value === undefined
+    ) {
+      return "";
+    }
+
+    if (typeof value === "number") {
+      const date = XLSX.SSF.parse_date_code(
+        value,
+        { date1904 }
+      );
+
+      if (!date) return String(value);
+
+      return [
+        date.y,
+        String(date.m).padStart(2, "0"),
+        String(date.d).padStart(2, "0")
+      ].join("-");
+    }
+
+    return parseDate(value) || String(value).trim();
+  }
+
+  $("fileInput").addEventListener("change", async event => {
+    if (!editMode) {
+      event.target.value = "";
+      return;
+    }
+    const file = event.target.files[0];
+
+    if (!file) return;
+
+    if (!checkExcel()) {
+      event.target.value = "";
+      return;
+    }
+
+    try {
+      const workbook = XLSX.read(
+        await file.arrayBuffer(),
+        { type: "array" }
+      );
+
+      const firstSheet = workbook.Sheets[
+        workbook.SheetNames[0]
+      ];
+
+      const data = XLSX.utils.sheet_to_json(firstSheet, {
+        header: 1,
+        defval: "",
+        raw: true
+      });
+
+      const headerIndex = data.findIndex(row =>
+        row.some(cell => normalize(cell) === "customer")
+      );
+
+      if (headerIndex < 0) {
+        throw new Error(
+          "Customer heading not found. Please use the blank template."
+        );
+      }
+
+      const headers = data[headerIndex].map(normalize);
+
+      const date1904 = Boolean(
+        workbook.Workbook &&
+        workbook.Workbook.WBProps &&
+        workbook.Workbook.WBProps.date1904
+      );
+
+      function get(row, ...names) {
+        // Try preferred headings first.
+        for (const name of names) {
+          const index = headers.indexOf(name);
+          if (index >= 0) return row[index];
+        }
+
+        return "";
+      }
+
+      const imported = [];
+
+      data.slice(headerIndex + 1).forEach(source => {
+        const customer = String(
+          get(source, "customer")
+        ).trim();
+
+        const orderNo = String(
+          get(source, "orderno", "ordernumber")
+        ).trim();
+
+        const billNo = String(
+          get(source, "billno", "billnumber")
+        ).trim();
+
+        const item = String(
+          get(source, "item")
+        ).trim();
+
+        if (
+          customer.toLowerCase() === "total" ||
+          (!customer && !orderNo && !billNo && !item)
+        ) {
+          return;
+        }
+
+        imported.push({
+          orderNo,
+          billNo,
+
+          billDate: excelDate(
+            get(source, "billdate"),
+            date1904
+          ),
+
+          customer,
+          item,
+
+          rate: String(
+            get(source, "rate")
+          ).trim(),
+
+          qty: String(
+            get(source, "qty", "quantity")
+          ).trim(),
+
+          // Supports previous Excel files with one payment column.
+          received: String(
+            get(
+              source,
+              "paymentreceived1",
+              "paymentreceived",
+              "received1",
+              "received"
+            )
+          ).trim(),
+
+          receivedRemark: String(get(source, "paymentreceived1remark", "receivedremark", "payment1note")).trim(),
+
+          received2: String(
+            get(
+              source,
+              "paymentreceived2",
+              "received2"
+            )
+          ).trim(),
+          received2Remark: String(get(source, "paymentreceived2remark", "received2remark", "payment2note")).trim(),
+
+          received3: String(
+            get(
+              source,
+              "paymentreceived3",
+              "received3"
+            )
+          ).trim(),
+          received3Remark: String(get(source, "paymentreceived3remark", "received3remark", "payment3note")).trim(),
+          received4: String(get(source, "paymentreceived4", "received4")).trim(),
+          received4Remark: String(get(source, "paymentreceived4remark", "received4remark", "payment4note")).trim(),
+          received5: String(get(source, "paymentreceived5", "received5")).trim(),
+          received5Remark: String(get(source, "paymentreceived5remark", "received5remark", "payment5note")).trim(),
+          received6: String(get(source, "paymentreceived6", "received6")).trim(),
+          received6Remark: String(get(source, "paymentreceived6remark", "received6remark", "payment6note")).trim(),
+
+          dueDate: excelDate(
+            get(source, "duedate"),
+            date1904
+          ),
+
+          remarks: String(
+            get(source, "remarks", "remark")
+          ).trim(),
+          phone: String(get(source, "phonenumber", "phone", "mobile", "mobilenumber", "contactnumber")).trim()
+        });
+      });
+
+      if (!imported.length) {
+        $("message").textContent =
+          "No records found in the file.";
+
+        return;
+      }
+
+      // Existing filled rows are preserved.
+      rows = rows.filter(hasData);
+
+      rows.push(...imported);
+
+      rows.push(
+        ...Array.from({ length: 20 }, emptyRow)
+      );
+
+      renderTable();
+      saveNow();
+
+      $("message").textContent =
+        `${imported.length} records imported. Please check dates and amounts.`;
+    } catch (error) {
+      alert("Excel upload error: " + error.message);
+    } finally {
+      event.target.value = "";
+    }
+  });
+
+  window.addEventListener("beforeunload", saveNow);
+
+  // Load from the shared server INSIDE this closure (rows/helpers are private here).
+  // The previous version placed this code outside the closure, so it could not
+  // access rows/hasData/renderTable and silently failed on every device.
+  async function loadSharedRegister(initial = false) {
+    try {
+      const response = await fetch("/api/data/credit_register", { cache: "no-store" });
+      if (!response.ok) throw new Error("Shared database read failed: " + response.status);
+      const saved = await response.json();
+      if (!Array.isArray(saved)) throw new Error("Invalid shared register response");
+      const serverHasData = saved.some(hasData);
+      const localHasData = rows.some(hasData);
+      const snapshot = JSON.stringify(saved);
+      const serverChanged = snapshot !== lastSharedSnapshot;
+      const activeInRegister = $("tableBody").contains(document.activeElement);
+      const userIsBusy = activeInRegister || (Date.now() - lastUserActivity < 20000);
+      if (initial || (serverChanged && !userIsBusy && !localWritePending)) {
+        // An empty server array is a valid deletion state, not a reason to restore local data.
+        rows = saved.length ? saved.map(row => ({ ...emptyRow(), ...row })) : Array.from({ length: 20 }, emptyRow);
+        sortRowsByBillDate();
+        renderTable();
+        updateAllCalculations();
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(rows)); } catch (_) {}
+        lastSharedSnapshot = snapshot;
+        $("message").textContent = initial ? (serverHasData ? "Loaded from shared database." : "Connected to shared database. No saved records yet.") : "Updated from another device.";
+      } else if (!serverHasData && initial) {
+        // Empty server data is authoritative. Do not upload stale localStorage here:
+        // a row deleted on another device must not reappear after refresh/restart.
+        rows = Array.from({ length: 20 }, emptyRow);
+        renderTable();
+        updateAllCalculations();
+        lastSharedSnapshot = JSON.stringify(saved);
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(rows)); } catch (_) {}
+        $("message").textContent = "Connected to shared database. No saved records yet.";
+      }
+    } catch (error) {
+      $("message").textContent = "Shared database unavailable. This device may show only its local copy.";
+      console.error("Credit/Supply shared sync:", error);
+    }
+  }
+
+  function applyRegisterSearch() {
+    const q = $("registerSearch").value.trim().toLowerCase();
+    $("tableBody").querySelectorAll("tr").forEach(tr => {
+      const row = rows[Number(tr.dataset.row)];
+      const haystack = row ? Object.values(row).join(" ").toLowerCase() : "";
+      tr.style.display = !q || haystack.includes(q) ? "" : "none";
+    });
+  }
+  $("registerSearch").addEventListener("input", applyRegisterSearch);
+  const searchObserver = new MutationObserver(() => applyRegisterSearch());
+  searchObserver.observe($("tableBody"), { childList: true });
+
+
+  function printRegisterRange(all = false) {
+    // Use the actual S.No. shown in the first table cell, not the array position.
+    // This keeps SL printing correct after sorting, searching and re-rendering.
+    applyRegisterSearch();
+    const fromRaw = $("printFrom").value.trim();
+    const toRaw = $("printTo").value.trim();
+    const from = all ? 1 : (fromRaw ? Number.parseInt(fromRaw, 10) : 1);
+    const to = all ? Number.MAX_SAFE_INTEGER : (toRaw ? Number.parseInt(toRaw, 10) : Number.MAX_SAFE_INTEGER);
+    if (!all && (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from)) {
+      alert("Please enter a valid SL range."); return;
+    }
+
+    const query = $("registerSearch").value.trim().toLowerCase();
+    const allRows = [...$("tableBody").querySelectorAll("tr")];
+    allRows.forEach(tr => {
+      const serialNo = Number((tr.cells[0]?.textContent || "").trim());
+      const row = rows[Number(tr.dataset.row)];
+      const hasValue = !!row && hasData(row);
+      const inRange = serialNo >= from && serialNo <= to;
+      const matchesSearch = !query || (row && Object.values(row).join(" ").toLowerCase().includes(query));
+      tr.classList.toggle("print-selected", hasValue && inRange && matchesSearch);
+    });
+    const selected = allRows.filter(tr => tr.classList.contains("print-selected"));
+    if (!selected.length) {
+      allRows.forEach(tr => tr.classList.remove("print-selected"));
+      alert("Is SL range / search mein koi filled record nahi mila.");
+      return;
+    }
+    document.body.classList.add("credit-register-printing");
+    window.print();
+  }
+  $("printRange").addEventListener("click", () => printRegisterRange(false));
+  $("printAll").addEventListener("click", () => printRegisterRange(true));
+  function clearPrintSelection() {
+    document.body.classList.remove("credit-register-printing");
+    $("tableBody").querySelectorAll("tr.print-selected").forEach(tr => tr.classList.remove("print-selected"));
+    applyRegisterSearch();
+  }
+  window.addEventListener("afterprint", clearPrintSelection);
+  window.addEventListener("focus", () => {
+    // Some browsers do not reliably fire afterprint after the preview is closed.
+    if (document.body.classList.contains("credit-register-printing")) setTimeout(clearPrintSelection, 250);
+  });
+
+  renderTable();
+  loadSharedRegister(true);
+  // Keep already-open phones/desktops in sync without overwriting active edits.
+  setInterval(() => {
+    if (document.visibilityState === "visible" && !localWritePending) loadSharedRegister(false);
+  }, 4000);
+})();
+</script>
+
+</body>
+</html>
+
+
+
+<!-- Final print margin and Excel-style column separators -->
+<style id="credit-register-print-margin-and-grid-final">
+@media print {
+  @page { size: A4 landscape; margin: 5mm 11mm 5mm 11mm; }
+  html, body { margin:0!important; padding:0!important; }
+  body.credit-register-printing main {
+    width:100%!important; max-width:275mm!important;
+    margin:0 auto!important; padding:0!important;
+  }
+  body.credit-register-printing .table-container {
+    width:100%!important; max-width:275mm!important;
+    margin:0 auto!important; padding:0!important;
+    border:1px solid #222!important; box-sizing:border-box!important;
+  }
+  body.credit-register-printing #registerTable,
+  body.credit-register-printing .table-container table {
+    width:100%!important; max-width:100%!important;
+    margin:0 auto!important; border-collapse:collapse!important;
+    table-layout:fixed!important; border:1px solid #222!important;
+  }
+  /* Keep clear Excel-like vertical separators through the header and data. */
+  body.credit-register-printing #registerTable th,
+  body.credit-register-printing #registerTable td,
+  body.credit-register-printing .table-container table th,
+  body.credit-register-printing .table-container table td {
+    border-left:1px solid #333!important;
+    border-right:1px solid #333!important;
+    box-sizing:border-box!important;
+  }
+  /* Clear horizontal row rules, while avoiding extra doubled borders. */
+  body.credit-register-printing #registerTable thead th,
+  body.credit-register-printing .table-container table thead th {
+    border-top:1px solid #333!important;
+    border-bottom:1px solid #333!important;
+  }
+  body.credit-register-printing #tableBody td {
+    border-top:0!important;
+    border-bottom:1px solid #777!important;
+  }
+  body.credit-register-printing #tableBody tr:last-child td {
+    border-bottom:1px solid #333!important;
+  }
+}
+</style>
