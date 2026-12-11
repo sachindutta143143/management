@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Machine Sales Details — Multi Plaza</title>
+<style>
+:root{--green:#16834a;--dark:#344054;--line:#b9c0c8;--paper:#fff}
+*{box-sizing:border-box}body{margin:0;background:#eef1f4;color:#17202a;font:14px Calibri,Arial,sans-serif}
+.topbar{background:#16834a;color:white;padding:12px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.topbar h1{font-size:20px;margin:0;font-weight:600}.actions{display:flex;gap:10px 12px;flex-wrap:wrap;align-items:center;justify-content:flex-end;max-width:100%}.print-range{display:flex;align-items:center;gap:7px;padding:4px 8px;border:1px solid #ffffff55;border-radius:6px;background:#ffffff12;color:#fff;font-weight:600;font-size:12px}.print-range input{width:62px;height:30px;background:#fff;border:1px solid #c5ccd5;border-radius:4px;padding:4px;color:#17202a}
+button{border:1px solid #d0d5dd;background:#fff;color:#253247;padding:8px 12px;border-radius:5px;cursor:pointer;font-weight:600}button.primary{background:#0d6638;color:#fff;border-color:#0d6638}button:hover{filter:brightness(.96)}
+.toolbar{display:flex;align-items:center;gap:10px;padding:10px 14px;flex-wrap:wrap}.searchbox{flex:1;min-width:240px;max-width:520px;position:relative}.searchbox input{width:100%;height:38px;border:1px solid #c5ccd5;border-radius:6px;background:white;padding:8px 12px;font:14px Arial}.searchbox input:focus{outline:2px solid #91c9aa}.hint{font-size:12px;color:#596579}.info{padding:0 16px 9px;color:#475467;font-size:12px}
+#printHeading{display:none}.sheet-wrap{margin:0 12px 18px;background:white;border:1px solid #aeb7c2;overflow:auto;max-height:calc(100vh - 190px);box-shadow:0 2px 8px #00000012}table{border-collapse:collapse;min-width:1750px;width:100%;table-layout:fixed}
+col.rownum{width:46px}col.date{width:110px}col.customer{width:165px}col.address{width:220px}col.contact{width:145px}col.items{width:170px}col.serial{width:175px}col.rate{width:95px}col.qty{width:65px}col.total{width:110px}col.payment{width:130px}col.bill{width:170px}col.remarks{width:230px}
+thead th{position:sticky;top:0;z-index:2;background:#596575;color:#fff;border:1px solid #3e4856;padding:9px 6px;text-align:center;font-weight:700}thead th:first-child{background:#d8dde4;color:#344054}tbody th{position:sticky;left:0;z-index:1;background:#e6e9ee;color:#475467;border:1px solid var(--line);font-weight:400;text-align:center}td{border:1px solid var(--line);padding:0;height:34px;background:#fff}tbody tr:nth-child(even) td:nth-child(odd){background:#f0f1f3}tbody td:nth-child(2),tbody td:nth-child(4),tbody td:nth-child(6),tbody td:nth-child(8),tbody td:nth-child(10),tbody td:nth-child(12){background:#e2e5e9}
+input,select,textarea{font:13px Calibri,Arial,sans-serif;width:100%;height:33px;border:0;outline:0;background:transparent;padding:6px 7px;color:#17202a}textarea{min-height:68px;height:68px;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.35}input:focus,select:focus,textarea:focus{background:#fffbe6;box-shadow:inset 0 0 0 2px #2185d0}input.num{text-align:right}input[readonly]{color:#263548;font-weight:600;background:#edf0f2}tfoot td{background:#dce4df;font-weight:700;padding:8px;text-align:right;border:1px solid var(--line)}tfoot td:first-child{text-align:left}.empty{display:none;padding:18px;text-align:center;color:#667085}
+@media print{
+ @page{size:A4 landscape;margin:8mm 8mm 8mm 8mm}
+ html,body{width:auto!important;height:auto!important;margin:0!important;padding:0!important;background:#fff!important;color:#111!important;overflow:visible!important}
+ .topbar,.toolbar,.info{display:none!important}
+ #printHeading{display:block!important;text-align:center;font-size:15px;font-weight:700;margin:0 0 5mm;padding:0 0 2mm;border-bottom:1px solid #777}
+ .print-hidden{display:none!important}
+ .sheet-wrap{margin:0!important;padding:0!important;max-height:none!important;height:auto!important;overflow:visible!important;border:0!important;box-shadow:none!important}
+ table{width:100%!important;min-width:0!important;max-width:100%!important;table-layout:fixed!important;border-collapse:collapse!important;font-size:8.5px!important;page-break-inside:auto}
+ col.rownum{width:4%} col.date{width:7%} col.customer{width:10%} col.address{width:12%} col.contact{width:8%} col.items{width:9%} col.serial{width:8%} col.rate{width:6%} col.qty{width:4%} col.total{width:7%} col.payment{width:7%} col.bill{width:9%} col.remarks{width:8%} col.rowaction{display:none}
+ thead{display:table-header-group}
+ thead th{position:static!important;background:#e8edf3!important;color:#111!important;border:1px solid #555!important;padding:5px 3px!important;font-size:8.5px!important;white-space:normal!important}
+ tbody th,td{position:static!important;border:1px solid #777!important;padding:3px 3px!important;height:auto!important;min-height:0!important;font-size:8.5px!important;line-height:1.2!important;vertical-align:middle!important;overflow-wrap:anywhere!important;word-break:normal!important}
+ tbody th{background:#f1f1f1!important;color:#111!important}
+ td input,td textarea{display:block!important;width:100%!important;max-width:100%!important;height:auto!important;min-height:17px!important;padding:1px!important;margin:0!important;border:0!important;box-shadow:none!important;background:transparent!important;color:#111!important;font:8.5px/1.2 Calibri,Arial,sans-serif!important;white-space:pre-wrap!important;overflow:visible!important;overflow-wrap:anywhere!important}
+ td.no-print,th.no-print{display:none!important}
+ tfoot{display:table-row-group}tfoot td{padding:4px!important;border:1px solid #555!important;font-size:8px!important}
+ tr{page-break-inside:avoid!important;break-inside:avoid!important}
+}@media(max-width:900px){.topbar{padding:12px;gap:14px}.actions{justify-content:flex-start;gap:9px}.toolbar{padding:12px;gap:10px}}
+</style><script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style id="excel-sheet-print-spacing-v2">
+@media screen {
+  .topbar{padding:16px 22px!important;gap:16px!important}
+  .actions{gap:10px 12px!important;padding:2px 4px!important}
+  .actions button,.actions .print-range{margin:2px!important}
+  .toolbar{padding:12px 20px!important;gap:12px!important}
+  .sheet-wrap{margin:0 18px 22px!important}
+}
+@media print {
+  @page{size:A4 landscape;margin:12mm 11mm 12mm 11mm}
+  html,body{margin:0!important;padding:0!important;background:#fff!important;color:#111!important}
+  #printHeading{margin:0 0 6mm!important;padding:0 0 3mm!important;font-family:Calibri,Arial,sans-serif!important;font-size:15px!important;letter-spacing:.2px}
+  .sheet-wrap{margin:0!important;padding:0!important;width:100%!important;max-width:100%!important;overflow:visible!important;border:0!important;box-shadow:none!important}
+  table{width:100%!important;min-width:0!important;max-width:100%!important;table-layout:fixed!important;border-collapse:collapse!important;border:1px solid #555!important;background:#fff!important}
+  thead{display:table-header-group!important}
+  thead th{background:#e6edf5!important;color:#111!important;border:1px solid #555!important;padding:6px 3px!important;font:700 8.8px/1.2 Calibri,Arial,sans-serif!important;text-align:center!important;vertical-align:middle!important;white-space:normal!important}
+  tbody th,tbody td{border:1px solid #777!important;padding:4px 3px!important;font:8.5px/1.25 Calibri,Arial,sans-serif!important;color:#111!important;vertical-align:middle!important;white-space:normal!important;overflow-wrap:anywhere!important;background:#fff!important}
+  tbody tr:nth-child(even) td{background:#f4f6f8!important}
+  td input,td textarea{display:block!important;width:100%!important;max-width:100%!important;height:auto!important;min-height:16px!important;padding:0!important;margin:0!important;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;color:#111!important;font:8.5px/1.25 Calibri,Arial,sans-serif!important;white-space:normal!important;overflow-wrap:anywhere!important}
+  tfoot td{border:1px solid #555!important;background:#e8edf3!important;padding:5px!important;font-size:8.5px!important}
+  tr{break-inside:avoid!important;page-break-inside:avoid!important}
+}
+</style>
+
+<style id="final-centered-excel-grid-print">
+@media print {
+ @page { size: A4 landscape; margin: 12mm 12mm 12mm 12mm; }
+ html, body { width:100%!important; min-height:0!important; margin:0!important; padding:0!important; background:#fff!important; }
+ body { display:block!important; }
+ #printHeading { display:block!important; width:100%!important; text-align:center!important; margin:0 auto 5mm!important; padding:0 0 2mm!important; font: bold 15px/1.3 Calibri,Arial,sans-serif!important; border-bottom:1px solid #555!important; }
+ .sheet-wrap { display:block!important; width:100%!important; max-width:273mm!important; margin:0 auto!important; padding:0!important; overflow:visible!important; }
+ #salesTable { display:table!important; width:100%!important; max-width:273mm!important; min-width:0!important; margin:0 auto!important; table-layout:fixed!important; border-collapse:collapse!important; border:1.5px solid #333!important; }
+ #salesTable thead { display:table-header-group!important; }
+ #salesTable th, #salesTable td { border:1px solid #555!important; text-align:center!important; vertical-align:middle!important; }
+ #salesTable thead th { background:#dce6f1!important; color:#111!important; font:bold 8.8px/1.2 Calibri,Arial,sans-serif!important; padding:6px 3px!important; }
+ #salesTable tbody td { background:#fff!important; color:#111!important; font:8.5px/1.25 Calibri,Arial,sans-serif!important; padding:5px 3px!important; }
+ #salesTable tbody tr:nth-child(even) td { background:#f3f6fa!important; }
+ #salesTable td input, #salesTable td textarea { text-align:center!important; }
+ #salesTable .no-print, #salesTable th:last-child, #salesTable td:last-child { display:none!important; }
+ #salesTable tfoot td { border:1px solid #333!important; background:#e6edf5!important; font-weight:700!important; }
+}
+</style>
+
+<style id="machine-sales-print-final-fixes">
+@media print {
+ @page { size:A4 landscape; margin:15mm 13mm 15mm 13mm; }
+ html,body { margin:0!important; padding:0!important; min-height:0!important; background:#fff!important; }
+ #printHeading { margin:0 auto 7mm!important; padding:0 0 3mm!important; text-align:center!important; }
+ .sheet-wrap { margin:0 auto!important; padding:0!important; width:100%!important; max-width:100%!important; overflow:visible!important; }
+ #salesTable { width:100%!important; max-width:100%!important; min-width:0!important; table-layout:fixed!important; border-collapse:collapse!important; }
+ #salesTable th,#salesTable td { border:1px solid #333!important; }
+ #salesTable td input::placeholder,#salesTable td textarea::placeholder { color:transparent!important; opacity:0!important; }
+ #salesTable td input,#salesTable td textarea { font-size:8.2px!important; font-weight:400!important; }
+ #salesTable td input[data-field="total"] { font-size:8.2px!important; font-weight:400!important; text-align:right!important; }
+ #salesTable tbody tr.print-empty,#salesTable tbody tr.print-hidden { display:none!important; }
+ #salesTable tfoot { display:table-row-group!important; }
+}
+</style>
+
+</head>
+<body>
+<header class="topbar"><h1>Machine Sales Detail</h1><div class="actions"><button id="editToggle" onclick="toggleEdit()">Edit: ON</button><button class="primary" onclick="addRows(1)">＋ Add 1 Row</button><button onclick="document.getElementById('fileUpload').click()">Upload Excel / CSV</button><input id="fileUpload" type="file" accept=".xlsx,.xls,.csv" hidden onchange="importFile(event)"><button onclick="downloadExcel()">Download Excel</button><label class="print-range">Print SL: <input id="printFrom" type="number" min="1" placeholder="From" value="1"><span>to</span><input id="printTo" type="number" min="1" placeholder="To"></label><button class="primary" onclick="printRange()">Print SL Range</button><button onclick="printAll()">Print All</button><button onclick="savePDF()">Save PDF</button></div></header>
+<div class="toolbar"><div class="searchbox"><input id="searchInput" type="search" placeholder="Search customer, address, contact, item, payment..." autocomplete="off" oninput="filterRows()"></div><span class="hint" id="searchHint">Live search — type anything; no search button needed. Latest Sale Date appears first.</span></div>
+<div class="info">Excel-style editable sheet • Rate × Qty = Total automatically • Latest Sale Date automatically sorts to the top • Data is saved to the shared Multi Plaza database.</div>
+<div id="printHeading">Machine Sales Detail</div><div class="sheet-wrap"><table id="salesTable"><colgroup><col class="rownum"><col class="date"><col class="customer"><col class="address"><col class="contact"><col class="items"><col class="serial"><col class="rate"><col class="qty"><col class="total"><col class="payment"><col class="bill"><col class="remarks"><col class="rowaction"></colgroup>
+<thead><tr><th>#</th><th>Date</th><th>Customer</th><th>Address</th><th>Contact No.</th><th>Items</th><th>MC S.L.</th><th>Rate</th><th>Qty</th><th>Total</th><th>Payment</th><th>Bill No. &amp; Date</th><th>Remarks</th><th class="no-print">Action</th></tr></thead><tbody id="rows"></tbody><tfoot><tr><td colspan="7">Grand Total (all entries)</td><td id="sumRate">—</td><td id="sumQty">0</td><td id="sumTotal">0.00</td><td colspan="3"></td></tr></tfoot></table><div class="empty" id="emptyMsg">No matching entries found.</div></div>
+<script>
+const fields=['date','customer','address','contact','items','serial','rate','qty','total','payment','bill','remarks'];
+const labels=['Date','Customer','Address','Contact No.','Items','MC S.L.','Rate','Qty','Total','Payment','Bill No. & Date','Remarks'];
+const tbody=document.getElementById('rows');
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function today(){const d=new Date();return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear();}
+function excelSerialToDate(value){const n=Number(value);if(!Number.isFinite(n)||n<1||n>100000||String(value).trim()==='')return value;const d=new Date(Date.UTC(1899,11,30)+Math.floor(n)*86400000);return String(d.getUTCDate()).padStart(2,'0')+'/'+String(d.getUTCMonth()+1).padStart(2,'0')+'/'+d.getUTCFullYear();}
+function normalizeSaleDate(value){let s=String(value??'').trim();if(/^\d+(?:\.0+)?$/.test(s))return excelSerialToDate(s);let m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return `${m[3]}/${m[2]}/${m[1]}`;return s;}
+function dateToISO(value){const s=normalizeSaleDate(value);let m=s.match(/^(\d{2})[\/-](\d{2})[\/-](\d{4})$/);if(m)return `${m[3]}-${m[2]}-${m[1]}`;m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?`${m[1]}-${m[2]}-${m[3]}`:s;}
+function canonicalRows(rows){return rows.map(row=>({...row,date:dateToISO(row.date)}));}
+function dateKey(s){s=String(s||'').trim();let m=s.match(/^(\d{2})[\/-](\d{2})[\/-](\d{4})$/);if(m){const d=+m[1],mo=+m[2],y=+m[3],dt=new Date(y,mo-1,d);return dt.getFullYear()===y&&dt.getMonth()===mo-1&&dt.getDate()===d?dt.getTime():0;}m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);if(m){const y=+m[1],mo=+m[2],d=+m[3],dt=new Date(y,mo-1,d);return dt.getFullYear()===y&&dt.getMonth()===mo-1&&dt.getDate()===d?dt.getTime():0;}return 0;}
+let editMode=true;
+function addRows(n){for(let i=0;i<n;i++)addRow({},false);save();filterRows();}
+function toggleEdit(){editMode=!editMode;document.getElementById("editToggle").textContent="Edit: "+(editMode?"ON":"OFF");tbody.querySelectorAll("input,select,textarea").forEach(el=>{if(el.dataset.field!=="total")el.disabled=!editMode;});}
+function applyEditMode(tr){tr.querySelectorAll("input,select").forEach(el=>{if(el.dataset.field!=="total")el.disabled=!editMode;});}
+function addRow(data={},toTop=true){const tr=document.createElement('tr');let cells='<th></th>';fields.forEach(f=>{let value=data[f]??'';if(f==='date')value=normalizeSaleDate(value);if(f==='total')cells+=`<td><input class="num" data-field="${f}" value="${esc(value)}" readonly></td>`;else if(f==='payment')cells+=`<td><input data-field="${f}" placeholder="Type payment (e.g. Paid, Due, ₹5000)" value="${esc(value)}"></td>`;else if(f==='remarks')cells+=`<td><textarea rows="3" data-field="${f}" placeholder="Write 2–3 lines...">${esc(value)}</textarea></td>`;else cells+=`<td><input ${['rate','qty'].includes(f)?'class="num"':''} data-field="${f}" ${f==='date'?'placeholder="DDMMYYYY (e.g. 02122026)"':''} value="${esc(value)}"></td>`;});cells+='<td class="no-print" style="text-align:center"><button type="button" class="delete-row" title="Delete this row" aria-label="Delete this row">×</button></td>';tr.innerHTML=cells;if(toTop)tbody.prepend(tr);else tbody.appendChild(tr);
+tr.querySelector('.delete-row').addEventListener('click',()=>{if(!confirm('Delete this machine sales row?'))return;tr.remove();renumber();updateSummary();filterRows();saveNow();});
+tr.querySelectorAll('input,select,textarea').forEach(el=>{el.addEventListener('input',()=>{if(el.dataset.field==='date'){const digits=el.value.replace(/\D/g,'').slice(0,8);if(digits.length===8)el.value=digits.slice(0,2)+'/'+digits.slice(2,4)+'/'+digits.slice(4,8);}calc(tr);save();if(el.dataset.field!=='date')filterRows();});if(el.dataset.field==='date'){const reorder=()=>{sortRows();save();filterRows();};el.addEventListener('change',reorder);el.addEventListener('blur',reorder);}});calc(tr);applyEditMode(tr);renumber();return tr;}
+function num(v){const x=parseFloat(String(v).replace(/,/g,''));return Number.isFinite(x)?x:0}function fmt(v){return v.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function calc(tr){const get=f=>tr.querySelector(`[data-field="${f}"]`);get('total').value=fmt(num(get('rate').value)*num(get('qty').value));updateSummary();}
+function updateSummary(){let t=0,q=0;tbody.querySelectorAll('tr').forEach(tr=>{t+=num(tr.querySelector('[data-field="total"]').value);q+=num(tr.querySelector('[data-field="qty"]').value)});document.getElementById('sumQty').textContent=q;document.getElementById('sumTotal').textContent=fmt(t);}
+function renumber(){[...tbody.children].forEach((tr,i)=>{tr.querySelector('th').textContent=i+1;});}
+function sortRows(){const rows=[...tbody.children];rows.sort((a,b)=>dateKey(b.querySelector('[data-field="date"]').value)-dateKey(a.querySelector('[data-field="date"]').value));rows.forEach(r=>tbody.appendChild(r));renumber();}
+function filterRows(){const q=document.getElementById('searchInput').value.trim().toLowerCase();let shown=0;[...tbody.children].forEach(tr=>{const match=!q||fields.some(f=>tr.querySelector(`[data-field="${f}"]`).value.toLowerCase().includes(q));tr.style.display=match?'':'none';if(match)shown++;});document.getElementById('emptyMsg').style.display=shown?'none':'block';document.getElementById('searchHint').textContent=q?`${shown} matching entr${shown===1?'y':'ies'} found`:'Live search — type anything; no search button needed. Latest Sale Date appears first.';renumber();}
+let saveTimer=null, lastSnapshot='', localWritePending=false, lastUserActivity=Date.now(), saveChain=Promise.resolve(), retryTimer=null;
+function markActivity(){lastUserActivity=Date.now();}
+function collectRows(){return [...tbody.children].map(tr=>Object.fromEntries(fields.map(f=>[f,tr.querySelector(`[data-field="${f}"]`).value])));}
+function setSyncStatus(message,ok=false){const el=document.getElementById('searchHint');el.textContent=message;el.style.color=ok?'#126b35':'#9a3412';}
+async function saveNow(){
+ const data=canonicalRows(collectRows());const snapshot=JSON.stringify(data);
+ try{localStorage.setItem('machineSalesDetail',snapshot);}catch(_){}
+ if(snapshot===lastSnapshot)return;
+ localWritePending=true;
+ saveChain=saveChain.then(async()=>{
+  const response=await fetch('/api/data/machine_sales_details',{method:'PUT',headers:{'Content-Type':'application/json'},body:snapshot,cache:'no-store'});
+  if(!response.ok)throw new Error('HTTP '+response.status+' '+(await response.text()).slice(0,160));
+  const result=await response.json();if(!result.ok)throw new Error('Server did not confirm save');
+  lastSnapshot=snapshot;setSyncStatus('✓ Connected — saved to shared database.',true);
+ }).catch(e=>{
+  setSyncStatus('⚠ Database sync failed ('+e.message+'). Local copy kept; retrying…');
+  clearTimeout(retryTimer);retryTimer=setTimeout(()=>{if(navigator.onLine)saveNow();},5000);
+ }).finally(()=>{localWritePending=false;});
+ await saveChain;
+}
+function save(){markActivity();clearTimeout(saveTimer);saveTimer=setTimeout(saveNow,700);}
+async function checkDatabase(){
+ const r=await fetch('/health',{cache:'no-store'});
+ if(!r.ok)throw new Error('Health check HTTP '+r.status);
+ const h=await r.json();if(h.database!=='connected')throw new Error('Database is not connected');
+ return h;
+}
+async function load(initial=true){
+ try{
+  const response=await fetch('/api/data/machine_sales_details',{cache:'no-store'});
+  if(!response.ok)throw new Error('Read HTTP '+response.status);
+  const saved=await response.json();if(!Array.isArray(saved))throw new Error('Invalid server data');
+  const normalizedSaved=saved.map(d=>({...d,date:normalizeSaleDate(d.date)}));const snapshot=JSON.stringify(canonicalRows(normalizedSaved));
+  // Server is authoritative, including an empty array after a delete. Never restore
+  // stale localStorage rows over an intentionally emptied server dataset.
+  const busy=tbody.contains(document.activeElement)||(Date.now()-lastUserActivity<20000);
+  if(initial||(!busy&&!localWritePending&&snapshot!==lastSnapshot)){
+   tbody.innerHTML='';normalizedSaved.forEach(d=>originalAddRow(d,false));if(!saved.length)originalAddRow({},false);
+   sortRows();filterRows();updateSummary();lastSnapshot=snapshot;
+   try{localStorage.setItem('machineSalesDetail',snapshot);}catch(_){}
+   if(JSON.stringify(saved)!==snapshot)saveNow();
+  }
+  setSyncStatus('✓ Database connected — '+saved.length+' records loaded.',true);
+ }catch(e){
+  if(initial){
+   let local=[];try{local=JSON.parse(localStorage.getItem('machineSalesDetail')||'[]')}catch(_){}
+   tbody.innerHTML='';if(Array.isArray(local)&&local.length)local.forEach(d=>originalAddRow(d,false));else originalAddRow({},false);
+   sortRows();filterRows();updateSummary();
+  }
+  setSyncStatus('⚠ Database not connected: '+e.message+'. Showing local copy; sync will retry.');
+ }
+}
+function exportCSV(){const lines=[labels,...[...tbody.children].map(tr=>fields.map(f=>tr.querySelector(`[data-field="${f}"]`).value))];const csv=lines.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Machine_Sales_Detail.csv';a.click();URL.revokeObjectURL(a.href);}
+
+function downloadExcel(){if(!window.XLSX){alert("Excel library load nahi hui. Internet connect karke dobara try karein, ya CSV upload/download use karein.");return;}const rows=[labels,...[...tbody.children].map(tr=>fields.map(f=>tr.querySelector(`[data-field="${f}"]`).value))];const ws=XLSX.utils.aoa_to_sheet(rows);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Machine Sales");XLSX.writeFile(wb,"Machine_Sales_Detail.xlsx");}
+function importFile(e){const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=ev=>{try{let matrix;if(file.name.toLowerCase().endsWith(".csv")){const text=ev.target.result;matrix=text.split(/\r?\n/).filter(Boolean).map(line=>{let out=[],cur="",q=false;for(let i=0;i<line.length;i++){let c=line[i];if(c==='"'&&line[i+1]==='"'){cur+='"';i++;}else if(c==='"')q=!q;else if(c===','&&!q){out.push(cur);cur="";}else cur+=c;}out.push(cur);return out;});}else{if(!window.XLSX)throw new Error("Excel support ke liye internet connection zaroori hai.");const wb=XLSX.read(ev.target.result,{type:"array"});matrix=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:""});}const header=matrix.shift().map(x=>String(x).trim().toLowerCase());const map=fields.map((f,i)=>{let idx=header.findIndex(h=>h===labels[i].toLowerCase()||h===f);return idx;});tbody.innerHTML="";const imported=[];const seen=new Set();matrix.forEach(row=>{let d={};fields.forEach((f,i)=>{if(map[i]>=0)d[f]=row[map[i]]??"";});const key=JSON.stringify(fields.map(f=>String(d[f]??'').trim()));if(!seen.has(key)){seen.add(key);imported.push(d);}});imported.forEach(d=>originalAddRow(d,false));saveNow();sortRows();filterRows();alert(`File uploaded successfully. ${matrix.length-imported.length} exact duplicate row(s) skipped.`);}catch(err){alert("Upload error: "+err.message);}e.target.value="";};if(file.name.toLowerCase().endsWith(".csv"))reader.readAsText(file);else reader.readAsArrayBuffer(file);}
+function prepareSalesPrint(from=1,to=Number.MAX_SAFE_INTEGER){
+ // Respect live search and exclude empty template rows/placeholders.
+ filterRows();
+ [...tbody.children].forEach((tr,index)=>{
+   const hasValue=fields.some(f=>String(tr.querySelector(`[data-field="${f}"]`)?.value||'').trim()!=='');
+   const inRange=index+1>=from&&index+1<=to;
+   const matchesSearch=tr.style.display!=='none';
+   tr.classList.toggle('print-empty',!hasValue);
+   tr.classList.toggle('print-hidden',!inRange||!matchesSearch);
+ });
+ const count=[...tbody.children].filter(tr=>!tr.classList.contains('print-hidden')&&!tr.classList.contains('print-empty')).length;
+ if(!count){alert('Search / SL range mein koi filled row nahi hai.');return false;}
+ return true;
+}
+function printAll(){if(prepareSalesPrint())window.print();}
+function savePDF(){if(prepareSalesPrint())window.print();}
+function printRange(){
+ const from=parseInt(document.getElementById('printFrom').value||'1',10);
+ const rawTo=document.getElementById('printTo').value.trim();
+ const to=rawTo?parseInt(rawTo,10):tbody.children.length;
+ if(!Number.isFinite(from)||!Number.isFinite(to)||from<1||to<from){alert('Please enter a valid SL range.');return;}
+ if(prepareSalesPrint(from,to))window.print();
+}
+window.addEventListener('afterprint',()=>{[...tbody.children].forEach(tr=>{tr.classList.remove('print-hidden','print-empty');});filterRows();});
+function clearSheet(){if(confirm('Clear all entries from this sheet? This will delete them from the shared database too.')){clearTimeout(saveTimer);tbody.innerHTML='';originalAddRow({},false);renumber();updateSummary();filterRows();lastSnapshot='';try{localStorage.setItem('machineSalesDetail','[]');}catch(_){}saveNow();}}
+// New row is placed at the top; date remains blank unless entered manually.
+const originalAddRow=addRow;addRow=function(data={}){const tr=originalAddRow(data,true);save();filterRows();tr.querySelector('[data-field="customer"]').focus();};
+load(true);
+document.addEventListener('input',markActivity,true);
+document.addEventListener('click',markActivity,true);
+// No background polling: refresh is manual, preventing stale copies from overwriting deletes.window.addEventListener('online',()=>{load(false);if(lastSnapshot!==JSON.stringify(collectRows()))saveNow();});
+</script></body></html>
+
+<style id="machine-sales-remarks-and-date-fix">
+#salesTable td textarea[data-field="remarks"]{display:block;width:100%;min-height:68px;height:68px;resize:vertical;padding:6px 7px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.35}
+@media print{
+ @page{size:A4 landscape;margin:5mm 12mm 5mm 12mm}
+ #salesTable td textarea[data-field="remarks"]{height:auto!important;min-height:16px!important;resize:none!important;padding:0!important;white-space:pre-wrap!important;overflow:visible!important}
+ #salesTable td input,#salesTable td textarea{white-space:pre-wrap!important;overflow-wrap:anywhere!important}
+}
+</style>
+
+<style id="print-hide-total-column-v1">
+@media print {
+  #salesTable thead th:nth-child(10),
+  #salesTable tbody td:nth-child(10),
+  #salesTable colgroup col.total,
+  #salesTable tfoot { display:none!important; }
+}
+</style>

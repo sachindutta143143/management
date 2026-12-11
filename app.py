@@ -1,699 +1,714 @@
 import os
-from datetime import date, datetime, timedelta
-from decimal import Decimal, ROUND_HALF_UP
-from flask import Flask, render_template, request, redirect, url_for, flash, abort, jsonify, send_from_directory
+from uuid import uuid4
+from pathlib import Path
+
+from flask import Flask, request, jsonify, send_from_directory, send_file
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import func, text
-from sqlalchemy.engine import make_url
+from sqlalchemy import text
+from io import BytesIO
+from datetime import datetime
+from html.parser import HTMLParser
+
+BASE_DIR = Path(__file__).resolve().parent
+TEMPLATE_DIR = BASE_DIR / "templates"
 
 app = Flask(__name__)
-app.secret_key = os.getenv("SECRET_KEY", "change-this-secret-in-railway")
-raw_db = os.getenv("DATABASE_URL", "").strip().strip('"').strip("'")
-if raw_db.startswith("postgres://"):
-    raw_db = "postgresql+psycopg://" + raw_db[len("postgres://"):]
-elif raw_db.startswith("postgresql://"):
-    raw_db = "postgresql+psycopg://" + raw_db[len("postgresql://"):]
-elif raw_db.startswith("postgresql+psycopg2://"):
-    raw_db = "postgresql+psycopg://" + raw_db[len("postgresql+psycopg2://"):]
-if raw_db and (raw_db.startswith("${{") or "}}" in raw_db):
-    raise RuntimeError("DATABASE_URL contains an unresolved Railway reference. Set it as a Railway variable reference, not plain text.")
-if not raw_db:
-    if os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("RAILWAY_PROJECT_ID"):
-        # App starts to display a useful setup page; DB-backed pages will explain the missing variable.
-        raw_db = "sqlite:////tmp/multi_plaza_setup_only.db"
-        app.config["DB_SETUP_MISSING"] = True
-    else:
-        raw_db = "sqlite:///multi_plaza_local.db"
-        app.config["DB_SETUP_MISSING"] = False
-else:
-    parsed = make_url(raw_db)
-    if parsed.drivername not in ("postgresql+psycopg", "sqlite"):
-        raise RuntimeError("Unsupported DATABASE_URL. Use the PostgreSQL service DATABASE_URL reference.")
-    app.config["DB_SETUP_MISSING"] = False
-app.config["SQLALCHEMY_DATABASE_URI"] = raw_db
+
+# Railway provides DATABASE_URL. Convert it to the Psycopg 3 SQLAlchemy URL.
+database_url = os.environ.get("DATABASE_URL", "").strip()
+if database_url.startswith("postgres://"):
+    database_url = database_url.replace("postgres://", "postgresql+psycopg://", 1)
+elif database_url.startswith("postgresql://"):
+    database_url = database_url.replace("postgresql://", "postgresql+psycopg://", 1)
+
+# Railway must use the attached PostgreSQL service. Never silently fall back to
+# a per-container SQLite file in production, because that would split desktop/mobile data.
+is_railway = bool(os.environ.get("RAILWAY_ENVIRONMENT") or os.environ.get("RAILWAY_PROJECT_ID"))
+if is_railway and not database_url:
+    raise RuntimeError(
+        "DATABASE_URL is missing on Railway. Add the PostgreSQL service DATABASE_URL "
+        "reference to this app service's Variables before deploying."
+    )
+
+# SQLite is allowed only for local development outside Railway.
+app.config["SQLALCHEMY_DATABASE_URI"] = database_url or f"sqlite:///{BASE_DIR / 'local_dev.db'}"
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
-app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True, "pool_recycle": 280}
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True, "pool_recycle": 300}
+
 db = SQLAlchemy(app)
 
-def D(v=0):
-    try: return Decimal(str(v if v not in (None, "") else 0))
-    except Exception: return Decimal("0")
-def M(v=0): return D(v).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-def fmt_date(v):
-    return v.strftime("%d-%b-%Y") if v else ""
-def financial_year(d):
-    y=d.year if d.month>=4 else d.year-1
-    return f"{str(y)[-2:]}-{str(y+1)[-2:]}"
-def amount_words(n):
-    # Indian numbering words for invoice printout
-    n=int(M(n)); ones=["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"]
-    tens=["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"]
-    def under(x):
-        if x<20:return ones[x]
-        if x<100:return tens[x//10]+(" "+ones[x%10] if x%10 else "")
-        return ones[x//100]+" Hundred"+(" "+under(x%100) if x%100 else "")
-    if n==0: return "Amount in words: Zero Rupees Only"
-    parts=[]
-    for unit,div in [("Crore",10000000),("Lakh",100000),("Thousand",1000),("",1)]:
-        q,n=divmod(n,div)
-        if q: parts.append((under(q)+" "+unit).strip())
-    return "Amount in words: "+" ".join(parts)+" Rupees Only"
 
-class Company(db.Model):
-    id=db.Column(db.Integer,primary_key=True)
-    name=db.Column(db.String(160),default="MULTI PLAZA")
-    address=db.Column(db.Text,default="")
-    city=db.Column(db.String(80),default="Aizawl")
-    state=db.Column(db.String(80),default="Mizoram")
-    state_code=db.Column(db.String(5),default="15")
-    pincode=db.Column(db.String(12),default="")
-    phone=db.Column(db.String(30),default="")
-    email=db.Column(db.String(120),default="")
-    gstin=db.Column(db.String(30),default="")
-    bank_holder=db.Column(db.String(120),default="")
-    bank_name=db.Column(db.String(120),default="")
-    bank_account=db.Column(db.String(50),default="")
-    bank_branch=db.Column(db.String(100),default="")
-    bank_ifsc=db.Column(db.String(20),default="")
-    declaration=db.Column(db.Text,default="")
-    invoice_series=db.Column(db.String(30),default="MP/B")
-
-class Party(db.Model):
-    id=db.Column(db.Integer,primary_key=True)
-    name=db.Column(db.String(160),nullable=False)
-    phone=db.Column(db.String(30),default="")
-    address=db.Column(db.Text,default="")
-    gstin=db.Column(db.String(30),default="")
-    state=db.Column(db.String(80),default="Mizoram")
-    state_code=db.Column(db.String(5),default="15")
-
-class Item(db.Model):
-    id=db.Column(db.Integer,primary_key=True)
-    name=db.Column(db.String(180),nullable=False)
-    hsn=db.Column(db.String(20),default="")
-    unit=db.Column(db.String(20),default="Pcs")
-    price=db.Column(db.Numeric(12,2),default=0)
-    gst_rate=db.Column(db.Numeric(5,2),default=18)
-    stock_qty=db.Column(db.Numeric(12,2),default=0,nullable=False)
-    min_stock=db.Column(db.Numeric(12,2),default=0,nullable=False)
-
-class StockMovement(db.Model):
-    id=db.Column(db.Integer,primary_key=True)
-    item_id=db.Column(db.Integer,db.ForeignKey("item.id"),nullable=False,index=True)
-    movement_type=db.Column(db.String(24),nullable=False)
-    quantity=db.Column(db.Numeric(12,2),nullable=False)
-    reference=db.Column(db.String(100),default="")
-    note=db.Column(db.String(240),default="")
-    created_at=db.Column(db.DateTime,default=datetime.utcnow,nullable=False)
-
-class Invoice(db.Model):
-    id=db.Column(db.Integer,primary_key=True)
-    series=db.Column(db.String(30),default="MP/B")
-    fy=db.Column(db.String(8),nullable=False)
-    bill_no=db.Column(db.Integer,nullable=False)
-    invoice_no=db.Column(db.String(60),unique=True,nullable=False)
-    invoice_date=db.Column(db.Date,default=date.today)
-    party_id=db.Column(db.Integer,db.ForeignKey("party.id"))
-    party_name=db.Column(db.String(160),nullable=False)
-    party_address=db.Column(db.Text,default="")
-    party_phone=db.Column(db.String(30),default="")
-    party_gstin=db.Column(db.String(30),default="")
-    party_state=db.Column(db.String(80),default="")
-    party_state_code=db.Column(db.String(5),default="")
-    buyer_order_no=db.Column(db.String(80),default="")
-    buyer_order_date=db.Column(db.Date)
-    delivery_note_no=db.Column(db.String(80),default="")
-    delivery_note_date=db.Column(db.Date)
-    destination=db.Column(db.String(160),default="")
-    delivery_remark=db.Column(db.String(160),default="")
-    narration=db.Column(db.Text,default="")
-    inter_state=db.Column(db.Boolean,default=False)
-    discount_total=db.Column(db.Numeric(12,2),default=0)
-    taxable=db.Column(db.Numeric(12,2),default=0)
-    cgst=db.Column(db.Numeric(12,2),default=0)
-    sgst=db.Column(db.Numeric(12,2),default=0)
-    igst=db.Column(db.Numeric(12,2),default=0)
-    other_charges=db.Column(db.Numeric(12,2),default=0)
-    round_off=db.Column(db.Numeric(12,2),default=0)
-    total=db.Column(db.Numeric(12,2),default=0)
-    paid=db.Column(db.Numeric(12,2),default=0)
-    lines=db.relationship("InvoiceLine",cascade="all, delete-orphan",lazy=True)
-    payments=db.relationship("Payment",cascade="all, delete-orphan",lazy=True)
-
-class InvoiceLine(db.Model):
-    id=db.Column(db.Integer,primary_key=True)
-    invoice_id=db.Column(db.Integer,db.ForeignKey("invoice.id"),nullable=False)
-    sr_no=db.Column(db.Integer,default=1)
-    item_id=db.Column(db.Integer,db.ForeignKey("item.id"),nullable=True,index=True)
-    name=db.Column(db.String(180),nullable=False)
-    hsn=db.Column(db.String(20),default="")
-    qty=db.Column(db.Numeric(12,3),default=1)
-    unit=db.Column(db.String(20),default="Pcs")
-    price=db.Column(db.Numeric(12,2),default=0)
-    tax_rate=db.Column(db.Numeric(5,2),default=18)
-    basic=db.Column(db.Numeric(12,2),default=0)
-    discount_amt=db.Column(db.Numeric(12,2),default=0)
-    tax_amt=db.Column(db.Numeric(12,2),default=0)
-
-class Payment(db.Model):
-    id=db.Column(db.Integer,primary_key=True)
-    invoice_id=db.Column(db.Integer,db.ForeignKey("invoice.id"),nullable=False)
-    amount=db.Column(db.Numeric(12,2),nullable=False)
-    paid_on=db.Column(db.Date,default=date.today)
-    mode=db.Column(db.String(30),default="Cash")
-    reference=db.Column(db.String(100),default="")
-
-def company_row():
-    c=Company.query.first()
-    if not c:
-        c=Company(); db.session.add(c); db.session.commit()
-    return c
-def clean_series(value):
-    # Prevent accidental doubled separators such as MP/B//26-27/0001.
-    parts = [part.strip() for part in str(value or "MP/B").strip().split("/") if part.strip()]
-    return "/".join(parts) or "MP/B"
-def invoice_number(series, fy, no):
-    return f"{clean_series(series)}/{fy}/{no:04d}"
-def next_no(series, fy, exclude_id=None):
-    q=db.session.query(func.max(Invoice.bill_no)).filter_by(series=series,fy=fy)
-    if exclude_id: q=q.filter(Invoice.id!=exclude_id)
-    return int(q.scalar() or 0)+1
-def parse_optional_date(v):
-    return date.fromisoformat(v) if v else None
-
-@app.context_processor
-def helpers():
-    return {"today":date.today(),"inr":lambda n:f"{float(n or 0):,.2f}","fmt_date":fmt_date,"amount_words":amount_words}
-def pct_text(value):
-    """Format a GST percentage without unnecessary trailing zeroes."""
-    value = M(value)
-    return f"{value:.2f}".rstrip("0").rstrip(".") + "%"
+@app.after_request
+def prevent_stale_shared_data(response):
+    """Always fetch app pages and API data from the server, not an old device cache."""
+    if request.path.startswith("/api/") or request.path in {
+        "/", "/product", "/credit", "/quotation", "/customers",
+        "/installments", "/backup", "/machine-sales", "/credit-analysis", "/machine-analysis", "/health",
+        "/api/database/status",
+    }:
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    return response
 
 
-def invoice_print_summaries(inv, lines):
-    """Build rate-wise tax rows and HSN/rate-wise summary for the invoice print."""
-    by_rate = {}
-    by_hsn_rate = {}
-    for line in lines:
-        rate = M(line.tax_rate)
-        tax = M(line.tax_amt)
-        by_rate[rate] = M(by_rate.get(rate, Decimal("0.00")) + tax)
+class AppData(db.Model):
+    __tablename__ = "app_data"
+    id = db.Column(db.Integer, primary_key=True)
+    data_key = db.Column(db.String(100), unique=True, nullable=False)
+    payload = db.Column(db.JSON, nullable=False, default=dict)
 
-        key = (line.hsn or "", rate)
-        if key not in by_hsn_rate:
-            by_hsn_rate[key] = {"hsn": line.hsn or "", "rate": rate,
-                                "taxable": Decimal("0.00"), "tax": Decimal("0.00")}
-        by_hsn_rate[key]["taxable"] = M(
-            by_hsn_rate[key]["taxable"] + M(M(line.basic) - M(line.discount_amt))
+
+# Dedicated PostgreSQL tables. Credit and Supply intentionally share ONE table.
+class ProductListData(db.Model):
+    __tablename__ = "product_list"
+    id = db.Column(db.Integer, primary_key=True)
+    payload = db.Column(db.JSON, nullable=False, default=dict)
+
+class CreditSupplyRegisterData(db.Model):
+    __tablename__ = "credit_supply_register"
+    id = db.Column(db.Integer, primary_key=True)
+    # One row stores both lists: {"credit": [...], "supply": [...]}
+    payload = db.Column(db.JSON, nullable=False, default=lambda: {"credit": [], "supply": []})
+
+class OthersRegisterData(db.Model):
+    __tablename__ = "others_register"
+    id = db.Column(db.Integer, primary_key=True)
+    payload = db.Column(db.JSON, nullable=False, default=list)
+
+class QuotationData(db.Model):
+    __tablename__ = "quotation_data"
+    id = db.Column(db.Integer, primary_key=True)
+    payload = db.Column(db.JSON, nullable=False, default=dict)
+
+class InstallmentRegisterData(db.Model):
+    __tablename__ = "installment_register"
+    id = db.Column(db.Integer, primary_key=True)
+    payload = db.Column(db.JSON, nullable=False, default=list)
+
+class MachineSalesDetailData(db.Model):
+    __tablename__ = "machine_sales_details"
+    id = db.Column(db.Integer, primary_key=True)
+    payload = db.Column(db.JSON, nullable=False, default=list)
+
+SECTION_MODELS = {
+    "product_list": ProductListData,
+    "others_register": OthersRegisterData,
+    "quotation_data": QuotationData,
+    "installment_register": InstallmentRegisterData,
+    "machine_sales_details": MachineSalesDetailData,
+}
+
+
+def deduplicate_machine_sales(rows):
+    """Remove exact duplicate machine-sale rows while preserving first occurrence order."""
+    if not isinstance(rows, list):
+        return rows
+    import json
+    unique, seen = [], set()
+    for row in rows:
+        if not isinstance(row, dict):
+            unique.append(row)
+            continue
+        # Compare all business fields, ignoring JSON key order and whitespace-only differences.
+        normalized = {str(k): (v.strip() if isinstance(v, str) else v) for k, v in row.items()}
+        fingerprint = json.dumps(normalized, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        if fingerprint in seen:
+            continue
+        seen.add(fingerprint)
+        unique.append(row)
+    return unique
+
+class Customer(db.Model):
+    __tablename__ = "customers"
+    id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid4()))
+    name = db.Column(db.String(250), nullable=False)
+    mobile = db.Column(db.String(40))
+    email = db.Column(db.String(250))
+    gstin = db.Column(db.String(30))
+    state = db.Column(db.String(100))
+    city = db.Column(db.String(100))
+    pincode = db.Column(db.String(15))
+    address = db.Column(db.Text)
+
+
+# Create tables and safely migrate old Credit/Supply data into one combined row.
+with app.app_context():
+    db.create_all()
+
+    # Migrate the other modules from the legacy key/value table when needed.
+    for section_key, model in SECTION_MODELS.items():
+        legacy = AppData.query.filter_by(data_key=section_key).first()
+        current = db.session.get(model, 1)
+        if legacy is not None:
+            if current is None:
+                db.session.add(model(id=1, payload=legacy.payload))
+            # Once a dedicated section row exists, even an empty payload is authoritative.
+            # Re-importing legacy data into an empty row resurrects records the user deleted.
+
+    combined = db.session.get(CreditSupplyRegisterData, 1)
+    if combined is None:
+        # Prefer app_data as the authoritative legacy source. The earlier
+        # dedicated tables may be copies of these same values, so do not add
+        # both sources and accidentally duplicate records.
+        old_credit = AppData.query.filter_by(data_key="credit_register").first()
+        old_supply = AppData.query.filter_by(data_key="supply_register").first()
+
+        # If a legacy app_data key is absent, fall back to the previous
+        # dedicated table using SQL, without mapping it as an active model.
+        from sqlalchemy import inspect
+        inspector = inspect(db.engine)
+        table_names = set(inspector.get_table_names())
+        def legacy_table_payload(table_name):
+            if table_name not in table_names:
+                return []
+            result = db.session.execute(text(f'SELECT payload FROM "{table_name}" WHERE id = 1')).first()
+            return (result[0] if result else []) or []
+
+        credit_payload = old_credit.payload if old_credit is not None else legacy_table_payload("credit_register")
+        supply_payload = old_supply.payload if old_supply is not None else legacy_table_payload("supply_register")
+        combined = CreditSupplyRegisterData(
+            id=1,
+            payload={
+                "credit": credit_payload if isinstance(credit_payload, list) else [],
+                "supply": supply_payload if isinstance(supply_payload, list) else [],
+            },
         )
-        by_hsn_rate[key]["tax"] = M(by_hsn_rate[key]["tax"] + tax)
+        db.session.add(combined)
+    # Existing combined row is authoritative, including intentionally empty arrays.
+    # Do not restore from legacy app_data on every startup: that revives deleted rows.
+    db.session.commit()
 
-    rates = sorted(by_rate.items(), key=lambda pair: pair[0])
-    tax_rows = []
-    if inv.inter_state:
-        for rate, tax in rates:
-            tax_rows.append({"label": "IGST", "rate": pct_text(rate), "amount": tax})
-        tax_rows.extend([
-            {"label": "CGST", "rate": "0%", "amount": Decimal("0.00")},
-            {"label": "SGST", "rate": "0%", "amount": Decimal("0.00")},
-        ])
-    else:
-        tax_rows.append({"label": "IGST", "rate": "0%", "amount": Decimal("0.00")})
-        halves = []
-        for rate, tax in rates:
-            cgst = M(tax / Decimal("2"))
-            sgst = M(tax - cgst)
-            halves.append({"rate": rate, "cgst": cgst, "sgst": sgst})
-        if halves:
-            cgst_delta = M(M(inv.cgst) - sum((r["cgst"] for r in halves), Decimal("0.00")))
-            sgst_delta = M(M(inv.sgst) - sum((r["sgst"] for r in halves), Decimal("0.00")))
-            halves[-1]["cgst"] = M(halves[-1]["cgst"] + cgst_delta)
-            halves[-1]["sgst"] = M(halves[-1]["sgst"] + sgst_delta)
-        for row in halves:
-            tax_rows.append({"label": "CGST", "rate": pct_text(row["rate"] / Decimal("2")), "amount": row["cgst"]})
-        for row in halves:
-            tax_rows.append({"label": "SGST", "rate": pct_text(row["rate"] / Decimal("2")), "amount": row["sgst"]})
 
-    hsn_rows = []
-    for (hsn, rate), values in sorted(by_hsn_rate.items(), key=lambda pair: (pair[0][0], pair[0][1])):
-        tax = M(values["tax"])
-        cgst = M(tax / Decimal("2"))
-        sgst = M(tax - cgst)
-        hsn_rows.append({"hsn": hsn, "rate_text": pct_text(rate),
-                         "taxable": M(values["taxable"]), "tax": tax,
-                         "cgst": cgst, "sgst": sgst})
+# IMPORTANT: Serve these standalone HTML pages as static files.
+# Do NOT use render_template() here; Jinja interprets HTML/JS sequences such as {{ ... }}.
+def serve_page(filename):
+    return send_from_directory(str(TEMPLATE_DIR), filename)
 
-    hsn_total = {
-        "taxable": M(sum((r["taxable"] for r in hsn_rows), Decimal("0.00"))),
-        "tax": M(sum((r["tax"] for r in hsn_rows), Decimal("0.00"))),
-        "cgst": M(sum((r["cgst"] for r in hsn_rows), Decimal("0.00"))),
-        "sgst": M(sum((r["sgst"] for r in hsn_rows), Decimal("0.00"))),
-    }
-    return tax_rows, hsn_rows, hsn_total
 
+@app.get("/")
+def home():
+    return serve_page("index.html")
+
+
+@app.get("/product")
+def product():
+    return serve_page("product.html")
+
+
+@app.get("/credit")
+def credit():
+    return serve_page("credit_register.html")
+
+
+@app.get("/credit-analysis")
+def credit_analysis():
+    return serve_page("credit_analysis.html")
+
+
+@app.get("/quotation")
+def quotation():
+    return serve_page("quotation.html")
+
+
+@app.get("/customers")
+def customers_page():
+    return serve_page("customers.html")
+
+
+@app.get("/installments")
+def installments_page():
+    return serve_page("installments.html")
+
+
+@app.get("/backup")
+def backup_page():
+    return serve_page("backup.html")
+
+
+@app.get("/machine-sales")
+def machine_sales_page():
+    return serve_page("machine_sales_details.html")
+
+
+@app.get("/machine-analysis")
+def machine_analysis_page():
+    return serve_page("machine_analysis.html")
 
 
 @app.get("/manifest.webmanifest")
 def pwa_manifest():
-    return send_from_directory(app.root_path, "manifest.webmanifest", mimetype="application/manifest+json")
+    return send_from_directory(str(BASE_DIR / "static"), "manifest.webmanifest", mimetype="application/manifest+json")
 
-@app.get("/service-worker.js")
-def pwa_service_worker():
-    response = send_from_directory(app.root_path, "service-worker.js", mimetype="application/javascript")
+
+@app.get("/sw.js")
+def service_worker():
+    response = send_from_directory(str(BASE_DIR / "static"), "sw.js", mimetype="application/javascript")
     response.headers["Service-Worker-Allowed"] = "/"
     response.headers["Cache-Control"] = "no-cache"
     return response
 
+
+ALLOWED_DATA_KEYS = set(SECTION_MODELS.keys()) | {"credit_register", "supply_register", "credit_supply_register"}
+
+@app.route("/api/data/<key>", methods=["GET", "PUT", "DELETE"])
+def app_data(key):
+    if key not in ALLOWED_DATA_KEYS:
+        return jsonify(error="Unknown data section"), 404
+
+    # Backward-compatible API aliases: both old URLs read/write the same row.
+    if key in {"credit_register", "supply_register", "credit_supply_register"}:
+        row = db.session.get(CreditSupplyRegisterData, 1)
+        if row is None:
+            row = CreditSupplyRegisterData(id=1, payload={"credit": [], "supply": []})
+            db.session.add(row)
+            db.session.commit()
+
+        if request.method == "GET":
+            if key == "credit_supply_register":
+                return jsonify(row.payload or {"credit": [], "supply": []})
+            part = "credit" if key == "credit_register" else "supply"
+            return jsonify((row.payload or {}).get(part, []))
+
+        if request.method == "DELETE":
+            if key == "credit_supply_register":
+                row.payload = {"credit": [], "supply": []}
+            else:
+                part = "credit" if key == "credit_register" else "supply"
+                data = dict(row.payload or {})
+                data[part] = []
+                row.payload = data
+            db.session.commit()
+            return jsonify(ok=True)
+
+        payload = request.get_json(silent=True)
+        if payload is None:
+            return jsonify(error="A valid JSON request body is required"), 400
+        if key == "credit_supply_register":
+            if not isinstance(payload, dict):
+                return jsonify(error="Combined payload must be an object with credit and supply arrays"), 400
+            row.payload = {"credit": payload.get("credit", []), "supply": payload.get("supply", [])}
+        else:
+            if not isinstance(payload, list):
+                return jsonify(error="Register data must be a JSON array"), 400
+            part = "credit" if key == "credit_register" else "supply"
+            data = dict(row.payload or {"credit": [], "supply": []})
+            data[part] = payload
+            row.payload = data
+        db.session.commit()
+        return jsonify(ok=True)
+
+    model = SECTION_MODELS[key]
+    row = db.session.get(model, 1)
+    if request.method == "GET":
+        if row is not None:
+            if key == "machine_sales_details" and isinstance(row.payload, list):
+                cleaned = deduplicate_machine_sales(row.payload)
+                if len(cleaned) != len(row.payload):
+                    row.payload = cleaned
+                    db.session.commit()
+                return jsonify(cleaned)
+            return jsonify(row.payload)
+        return jsonify({} if key in {"product_list", "quotation_data"} else [])
+    if request.method == "DELETE":
+        # Keep an explicit empty row as a deletion marker. Removing the row would
+        # let startup migration import the old legacy snapshot and resurrect data.
+        empty_payload = {} if key in {"product_list", "quotation_data"} else []
+        if row is None:
+            row = model(id=1, payload=empty_payload)
+            db.session.add(row)
+        else:
+            row.payload = empty_payload
+        db.session.commit()
+        return jsonify(ok=True)
+    payload = request.get_json(silent=True)
+    if payload is None:
+        return jsonify(error="A valid JSON request body is required"), 400
+    if key == "machine_sales_details":
+        if not isinstance(payload, list):
+            return jsonify(error="Machine sales data must be a JSON array"), 400
+        payload = deduplicate_machine_sales(payload)
+    if row is None:
+        row = model(id=1, payload=payload)
+        db.session.add(row)
+    else:
+        row.payload = payload
+    db.session.commit()
+    return jsonify(ok=True)
+
+
+def customer_json(customer):
+    fields = ["id", "name", "mobile", "email", "gstin", "state", "city", "pincode", "address"]
+    return {field: getattr(customer, field) for field in fields}
+
+
+@app.get("/api/customers")
+def customer_list():
+    customers = Customer.query.order_by(Customer.name).all()
+    return jsonify([customer_json(customer) for customer in customers])
+
+
+@app.post("/api/customers")
+def customer_create():
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name", "")).strip()
+    if not name:
+        return jsonify(error="Customer name is required"), 400
+
+    allowed_fields = ["mobile", "email", "gstin", "state", "city", "pincode", "address"]
+    customer_id = str(data.get("id") or uuid4())
+    existing = db.session.get(Customer, customer_id)
+    if existing is not None:
+        return jsonify(customer_json(existing)), 200
+    customer = Customer(id=customer_id, name=name, **{field: data.get(field) for field in allowed_fields})
+    db.session.add(customer)
+    db.session.commit()
+    return jsonify(customer_json(customer)), 201
+
+
+@app.put("/api/customers/<customer_id>")
+def customer_update(customer_id):
+    customer = db.session.get(Customer, customer_id)
+    if customer is None:
+        return jsonify(error="Customer not found"), 404
+
+    data = request.get_json(silent=True) or {}
+    for field in ["name", "mobile", "email", "gstin", "state", "city", "pincode", "address"]:
+        if field in data:
+            setattr(customer, field, data[field])
+
+    if not str(customer.name or "").strip():
+        return jsonify(error="Customer name is required"), 400
+
+    db.session.commit()
+    return jsonify(customer_json(customer))
+
+
+@app.delete("/api/customers/<customer_id>")
+def customer_delete(customer_id):
+    customer = db.session.get(Customer, customer_id)
+    if customer is None:
+        return jsonify(error="Customer not found"), 404
+    db.session.delete(customer)
+    db.session.commit()
+    return jsonify(ok=True)
+
+
+
+@app.get("/api/backup/export")
+def backup_export():
+    """Export all server-side app data and customers as a JSON backup."""
+    payload = {}
+    for section_key, model in SECTION_MODELS.items():
+        row = db.session.get(model, 1)
+        if row is not None:
+            payload[section_key] = row.payload
+    combined = db.session.get(CreditSupplyRegisterData, 1)
+    if combined is not None:
+        payload["credit_supply_register"] = combined.payload
+    legacy_rows = [
+        {"id": row.id, "data_key": row.data_key, "payload": row.payload}
+        for row in AppData.query.order_by(AppData.id).all()
+    ]
+    return jsonify({
+        "created_at": __import__("datetime").datetime.utcnow().isoformat() + "Z",
+        "app_data": payload,
+        "customers": [customer_json(c) for c in Customer.query.order_by(Customer.name).all()],
+        "legacy_app_data_backup": legacy_rows
+    })
+
+
+
+class ProductTableParser(HTMLParser):
+    """Parse product tables while retaining cell classes (especially DP Price)."""
+    def __init__(self):
+        super().__init__()
+        self.tables = []
+        self.rows = None
+        self.row = None
+        self.cell_text = None
+        self.cell_class = ""
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "table":
+            self.rows = []
+        elif tag == "tr" and self.rows is not None:
+            self.row = []
+        elif tag in ("td", "th") and self.row is not None:
+            self.cell_text = []
+            self.cell_class = " ".join(attrs.get("class", "").split())
+
+    def handle_data(self, data):
+        if self.cell_text is not None:
+            self.cell_text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag in ("td", "th") and self.cell_text is not None:
+            value = " ".join("".join(self.cell_text).split())
+            self.row.append({"text": value, "class": self.cell_class})
+            self.cell_text = None
+            self.cell_class = ""
+        elif tag == "tr" and self.row is not None:
+            if any(cell.get("text", "").strip() for cell in self.row):
+                self.rows.append(self.row)
+            self.row = None
+        elif tag == "table" and self.rows is not None:
+            if self.rows:
+                self.tables.append(self.rows)
+            self.rows = None
+
+
+def _product_excel_rows(html):
+    """Return flat product rows with a dedicated DP Price column."""
+    parser = ProductTableParser()
+    parser.feed(str(html or ""))
+    headers = ["Product Section", "Model / Company", "Price", "Specification 1",
+               "Specification 2", "Print Speed 1", "Print Speed 2", "Other Details", "DP Price"]
+    output = []
+    for table_no, table in enumerate(parser.tables, 1):
+        if not table:
+            continue
+        header_cells = table[0]
+        raw_headers = [c.get("text", "") for c in header_cells]
+        # Tables without a clear header are still retained as data.
+        has_header = any("model" in h.lower() or "price" in h.lower() for h in raw_headers)
+        data_rows = table[1:] if has_header else table
+        for row in data_rows:
+            values = [c.get("text", "") for c in row]
+            dp_index = next((i for i, c in enumerate(row)
+                             if "dp-price-cell" in c.get("class", "").split()
+                             or (i < len(raw_headers) and "dp price" in raw_headers[i].lower())), None)
+            dp_value = values[dp_index] if dp_index is not None and dp_index < len(values) else ""
+            normal = [v for i, v in enumerate(values) if i != dp_index]
+            if not any(normal) and not dp_value:
+                continue
+            # Keep the source table's column order and labels, including repeated headings.
+            labels = [h or f"Field {i+1}" for i, h in enumerate(raw_headers)]
+            if has_header and dp_index is not None and dp_index < len(labels):
+                labels.pop(dp_index)
+            # Canonical columns make the workbook consistent across product categories.
+            row_out = [f"Product Table {table_no}"]
+            for i in range(6):
+                row_out.append(normal[i] if i < len(normal) else "")
+            row_out.append(" | ".join(normal[6:]) if len(normal) > 6 else "")
+            row_out.append(dp_value)
+            output.append(row_out)
+    return headers, output
+
+
+def _as_list(value):
+    return value if isinstance(value, list) else []
+
+def _write_sheet(wb, title, rows, headers=None):
+    ws=wb.create_sheet(title[:31])
+    if headers:
+        ws.append(headers)
+        for item in rows:
+            if isinstance(item, dict): ws.append([item.get(h, "") for h in headers])
+            elif isinstance(item, (list, tuple)): ws.append(list(item))
+            else: ws.append([item])
+    else:
+        if rows and isinstance(rows[0], dict):
+            keys=[]
+            for item in rows:
+                for k in item:
+                    if k not in keys: keys.append(k)
+            ws.append(keys)
+            for item in rows: ws.append([item.get(k, "") for k in keys])
+        elif rows and isinstance(rows[0], (list, tuple)):
+            max_cols=max((len(item) for item in rows if isinstance(item,(list,tuple))),default=1)
+            ws.append([f"Column {i+1}" for i in range(max_cols)])
+            for item in rows: ws.append(list(item) if isinstance(item,(list,tuple)) else [item])
+        else:
+            ws.append(["Data"])
+            for item in rows: ws.append([item])
+    ws.freeze_panes="A2"; ws.auto_filter.ref=ws.dimensions
+    from openpyxl.styles import Font, PatternFill, Alignment
+    for cell in ws[1]:
+        cell.font=Font(bold=True,color="FFFFFF"); cell.fill=PatternFill("solid",fgColor="245A8D"); cell.alignment=Alignment(wrap_text=True)
+    for col in ws.columns:
+        letter=col[0].column_letter
+        width=min(max(max((len(str(c.value or "")) for c in col),default=10)+2,12),42)
+        ws.column_dimensions[letter].width=width
+    for row in ws.iter_rows(min_row=2):
+        for cell in row: cell.alignment=Alignment(vertical="top",wrap_text=True)
+    return ws
+
+@app.post("/api/backup/excel")
+def backup_excel():
+    """Create a multi-sheet backup from PostgreSQL; include browser copies separately for reference."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
+    browser=request.get_json(silent=True) or {}
+    local=browser.get("browser_local_storage_backup") or {}
+    data={}
+    for key, model in SECTION_MODELS.items():
+        row=db.session.get(model,1)
+        data[key]=row.payload if row is not None else ({} if key in ("product_list","quotation_data") else [])
+    combined=db.session.get(CreditSupplyRegisterData,1)
+    data["credit_supply_register"]=(combined.payload if combined is not None else {"credit":[],"supply":[]}) or {"credit":[],"supply":[]}
+    # Browser copies are used only when they contain a value; they never overwrite database data.
+    import json
+    def local_json(key):
+        raw=local.get(key)
+        if not raw: return None
+        try: return json.loads(raw)
+        except Exception: return None
+    # Never substitute browser localStorage into authoritative register exports.
+    # Stale local copies may contain records already deleted from PostgreSQL.
+    product_local=local.get("multiPlazaPriceList")
+    product_header=local.get("multiPlazaHeader")
+    product_payload=data.get("product_list") or {}
+    if isinstance(product_payload,dict):
+        product_payload=dict(product_payload)
+        # PostgreSQL remains authoritative. Browser copies are preserved separately
+        # in the Browser Backup sheet and Full Data Snapshot for manual recovery only.
+    else:
+        product_payload={"content":"", "header":""}
+
+    # Critical fallback: some older deployments never saved the initial catalogue
+    # HTML into PostgreSQL/localStorage. In that case export the bundled live catalogue
+    # rather than producing an empty "No product table" row.
+    product_html=str(product_payload.get("content") or "")
+    if not product_html.strip() or "<table" not in product_html.lower():
+        try:
+            from pathlib import Path
+            bundled=(Path(__file__).resolve().parent / "templates" / "product.html")
+            if bundled.exists():
+                product_html=bundled.read_text(encoding="utf-8")
+        except Exception:
+            pass
+
+    wb=Workbook(); summary=wb.active; summary.title="Backup Summary"
+    summary.append(["M/S. MULTI PLAZA — COMPLETE EXCEL BACKUP"])
+    summary.append(["Created At",datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")])
+    summary.append(["Backup format","Excel workbook (.xlsx) — separate sheets per register"])
+    summary.append(["Credit + Supply","Same combined database table; exported into two sheets for easy viewing"])
+    summary.append(["Source","PostgreSQL authoritative data; browser localStorage exported separately for reference"])
+    summary[1][0].font=Font(bold=True,size=15,color="FFFFFF"); summary[1][0].fill=PatternFill("solid",fgColor="173F63")
+    summary.column_dimensions["A"].width=34; summary.column_dimensions["B"].width=75
+
+    cs=data.get("credit_supply_register") or {}
+    _write_sheet(wb,"Credit Register",_as_list(cs.get("credit",[])))
+    _write_sheet(wb,"Supply Register",_as_list(cs.get("supply",[])))
+    installments=_as_list(data.get("installment_register"))
+    # Keep customer, schedule and all payment history together in ONE worksheet.
+    payment_count=max([len(_as_list(c.get("payments"))) for c in installments if isinstance(c,dict)] or [0])
+    installment_headers=["Customer","Mobile / WhatsApp","Machine / Item","Total Machine Amount",
+        "Total Received","Balance Due","Plan No.","Due Date","Planned Amount","Paid Against Plan","Plan Balance"]
+    for pi in range(1,payment_count+1):
+        installment_headers += [f"Payment {pi} Amount",f"Payment {pi} Date",f"Payment {pi} Type",f"Payment {pi} Remark"]
+    installment_rows=[]
+    for c in installments:
+        if not isinstance(c,dict): continue
+        plans=_as_list(c.get("plan")) or [{}]
+        payments=_as_list(c.get("payments"))
+        total=float(c.get("total") or 0)
+        received=sum(float(p.get("amount") or 0) for p in payments if isinstance(p,dict))
+        for plan_no,plan in enumerate(plans,1):
+            plan=plan if isinstance(plan,dict) else {}
+            row=[c.get("name",""),c.get("mobile",""),c.get("item",""),c.get("total",""),
+                received,total-received,plan_no,plan.get("date",""),plan.get("amount",""),
+                plan.get("covered",""),float(plan.get("amount") or 0)-float(plan.get("covered") or 0)]
+            for pay in payments:
+                pay=pay if isinstance(pay,dict) else {}
+                row += [pay.get("amount",""),pay.get("date",""),pay.get("kind",""),pay.get("remark","")]
+            row += [""]*(len(installment_headers)-len(row))
+            installment_rows.append(row)
+    _write_sheet(wb,"Installment Register",installment_rows,headers=installment_headers)
+    _write_sheet(wb,"Others Register",_as_list(data.get("others_register")))
+    customers=[customer_json(c) for c in Customer.query.order_by(Customer.name).all()]
+    # Do not replace an empty PostgreSQL customer table with stale browser data.
+    _write_sheet(wb,"Customers",customers)
+
+    # Product list: export one product per row and preserve DP Price values separately.
+    product_headers, product_rows = _product_excel_rows(product_html)
+    _write_sheet(wb,"Product List",product_rows or [["No product table could be parsed","","","","","","","",""]],headers=product_headers)
+    html_text="\n--- HEADER HTML ---\n"+str(product_payload.get("header") or "")+"\n--- PRODUCT CONTENT HTML ---\n"+product_html
+    chunks=[html_text[i:i+30000] for i in range(0,len(html_text),30000)] or [""]
+    _write_sheet(wb,"Product HTML Backup",[{"Part":i+1,"HTML Source":chunk} for i,chunk in enumerate(chunks)])
+
+    quotation=data.get("quotation_data") or {}
+    _write_sheet(wb,"Quotation Settings",_as_list(quotation.get("controls",[])))
+    _write_sheet(wb,"Quotation Content",_as_list(quotation.get("edits",[])))
+    legacy=[{"id":r.id,"data_key":r.data_key,"payload":json.dumps(r.payload,ensure_ascii=False,default=str)} for r in AppData.query.order_by(AppData.id).all()]
+    _write_sheet(wb,"Legacy App Data",legacy)
+    _write_sheet(wb,"Browser Backup",[{"Key":k,"Value":v} for k,v in local.items()])
+    # A lossless readable JSON snapshot is also included in Excel in chunks,
+    # so nested fields and future module fields are retained even if not tabular.
+    complete_snapshot={"created_at":datetime.utcnow().isoformat()+"Z","app_data":data,"customers":customers,"browser_local_storage_backup":local}
+    snapshot_text=json.dumps(complete_snapshot,ensure_ascii=False,default=str,indent=2)
+    _write_sheet(wb,"Full Data Snapshot",[{"Part":i+1,"JSON Data":snapshot_text[i:i+30000]} for i in range(0,len(snapshot_text),30000)])
+
+    output=BytesIO(); wb.save(output); output.seek(0)
+    filename="Multi-Plaza-Complete-Backup-"+datetime.now().strftime("%Y-%m-%d_%H-%M")+".xlsx"
+    return send_file(output,as_attachment=True,download_name=filename,mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@app.post("/api/backup/csv.zip")
+def backup_csv_zip():
+    """Download every sheet from the complete backup as a separate CSV in one ZIP."""
+    import csv, zipfile
+    from io import BytesIO, StringIO
+    from openpyxl import load_workbook
+    # Reuse the exact same backup builder so CSV and Excel contain identical records.
+    excel_response = backup_excel()
+    excel_bytes = excel_response.get_data()
+    book = load_workbook(BytesIO(excel_bytes), read_only=True, data_only=True)
+    archive = BytesIO()
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
+        for sheet in book.worksheets:
+            buffer = StringIO()
+            writer = csv.writer(buffer)
+            for row in sheet.iter_rows(values_only=True):
+                writer.writerow(["" if value is None else value for value in row])
+            zf.writestr(sheet.title.replace("/", "-") + ".csv", "\\ufeff" + buffer.getvalue())
+    archive.seek(0)
+    return send_file(archive, as_attachment=True,
+        download_name="Multi-Plaza-Complete-Backup-" + datetime.now().strftime("%Y-%m-%d_%H-%M") + ".zip",
+        mimetype="application/zip")
+
+
+@app.get("/api/database/status")
+def database_status():
+    """Report database connectivity and the expected module tables."""
+    from sqlalchemy import inspect
+    db.session.execute(text("SELECT 1"))
+    inspector = inspect(db.engine)
+    existing = set(inspector.get_table_names())
+    expected = [
+        "product_list",
+        "credit_supply_register",
+        "installment_register",
+        "others_register",
+        "quotation_data",
+        "customers",
+        "app_data",
+    ]
+    backend = db.engine.url.get_backend_name()
+    return jsonify({
+        "status": "ok",
+        "database": "connected",
+        "backend": backend,
+        "shared_database_required": bool(is_railway),
+        "railway_postgres": (backend == "postgresql") if is_railway else None,
+        "tables": {name: name in existing for name in expected},
+    })
+
+
 @app.get("/health")
 def health():
-    try:
-        if app.config.get("DB_SETUP_MISSING"): return jsonify(ok=False,database="DATABASE_URL missing"),503
-        db.session.execute(text("SELECT 1"))
-        return jsonify(ok=True,database="connected")
-    except Exception as e:
-        return jsonify(ok=False,database="not connected",error=str(e)[:180]),503
-
-@app.before_request
-def require_database():
-    if app.config.get("DB_SETUP_MISSING") and request.endpoint not in ("health","static"):
-        return render_template("db_setup.html"),503
-
-@app.get("/")
-def dashboard():
-    c=company_row()
-    recent=Invoice.query.order_by(Invoice.id.desc()).limit(8).all()
-    sales=db.session.query(func.coalesce(func.sum(Invoice.total),0)).scalar() or 0
-    due=sum((M(i.total)-M(i.paid) for i in Invoice.query.all()),Decimal("0"))
-    low_stock=Item.query.filter(Item.min_stock>0, Item.stock_qty<=Item.min_stock).order_by(Item.name).all()
-    return render_template("dashboard.html",company=c,recent=recent,sales=sales,due=due,party_count=Party.query.count(),item_count=Item.query.count(),low_stock=low_stock)
-
-@app.route("/settings",methods=["GET","POST"])
-def settings():
-    c=company_row()
-    if request.method=="POST":
-        for f in ["name","address","city","state","state_code","pincode","phone","email","gstin","bank_holder","bank_name","bank_account","bank_branch","bank_ifsc","declaration","invoice_series"]:
-            setattr(c,f,request.form.get(f,"").strip())
-        c.invoice_series = clean_series(c.invoice_series)
-        db.session.commit(); flash("Business settings saved.","success"); return redirect(url_for("settings"))
-    return render_template("settings.html",company=c)
-
-@app.route("/parties",methods=["GET","POST"])
-def parties():
-    if request.method=="POST":
-        p=Party(name=request.form.get("name","").strip(),phone=request.form.get("phone",""),address=request.form.get("address",""),gstin=request.form.get("gstin",""),state=request.form.get("state","Mizoram"),state_code=request.form.get("state_code","15"))
-        if not p.name: flash("Customer name required.","error")
-        else: db.session.add(p); db.session.commit(); flash("Customer saved.","success")
-        return redirect(url_for("parties"))
-    return render_template("parties.html",parties=Party.query.order_by(Party.name).all())
-
-@app.route("/items",methods=["GET","POST"])
-def items():
-    if request.method=="POST":
-        opening=M(request.form.get("opening_stock")); minimum=M(request.form.get("min_stock"))
-        if opening<0 or minimum<0 or opening!=opening.to_integral_value() or minimum!=minimum.to_integral_value():
-            flash("Opening stock and minimum stock must be whole numbers (0, 1, 2...).","error")
-            return redirect(url_for("items"))
-        it=Item(name=request.form.get("name","").strip(),hsn=request.form.get("hsn",""),unit=request.form.get("unit","Pcs"),price=M(request.form.get("price")),gst_rate=M(request.form.get("gst_rate",18)),stock_qty=opening,min_stock=minimum)
-        if it.name:
-            db.session.add(it); db.session.flush()
-            if it.stock_qty>0: db.session.add(StockMovement(item_id=it.id,movement_type="OPENING",quantity=it.stock_qty,reference="Opening stock"))
-            db.session.commit(); flash("Item saved with opening stock.","success")
-        return redirect(url_for("items"))
-    return render_template("items.html",items=Item.query.order_by(Item.name).all())
-
-@app.post("/items/<int:item_id>/delete")
-def delete_item(item_id):
-    item=db.get_or_404(Item,item_id)
-    used_in_invoice=InvoiceLine.query.filter_by(item_id=item.id).first()
-    has_stock_history=StockMovement.query.filter_by(item_id=item.id).first()
-    if used_in_invoice or has_stock_history:
-        flash(f"{item.name} cannot be permanently deleted because it has invoice or stock history. Keep it for accurate old records.", "error")
-    else:
-        db.session.delete(item)
-        db.session.commit()
-        flash(f"{item.name} deleted.", "success")
-    return redirect(url_for("items"))
-
-@app.post("/items/<int:item_id>/stock-settings")
-def update_stock_settings(item_id):
-    item=db.get_or_404(Item,item_id)
-    minimum=M(request.form.get("min_stock"))
-    if minimum<0 or minimum!=minimum.to_integral_value():
-        flash("Minimum stock must be a whole number (0, 1, 2...).","error")
-    else:
-        item.min_stock=minimum
-        db.session.commit()
-        flash(f"Minimum stock alert updated for {item.name}.","success")
-    return redirect(url_for("items"))
-
-@app.route("/stock-in",methods=["GET","POST"])
-def stock_in():
-    if request.method=="POST":
-        item=db.get_or_404(Item,int(request.form.get("item_id") or 0))
-        qty=M(request.form.get("quantity"))
-        if qty<=0 or qty!=qty.to_integral_value(): flash("Stock quantity must be a whole number greater than zero.","error")
-        else:
-            item.stock_qty=M(item.stock_qty+qty)
-            db.session.add(StockMovement(item_id=item.id,movement_type="PURCHASE",quantity=qty,reference=request.form.get("reference",""),note=request.form.get("note","")))
-            db.session.commit(); flash(f"{item.name}: {qty} units added. Available stock: {item.stock_qty}.","success")
-        return redirect(url_for("stock_in"))
-    movements=StockMovement.query.order_by(StockMovement.id.desc()).limit(30).all()
-    movement_items={i.id:i for i in Item.query.all()}
-    return render_template("stock_in.html",items=Item.query.order_by(Item.name).all(),movements=movements,movement_items=movement_items)
-
-
-@app.get("/analysis")
-def business_analysis():
-    """Live business analysis computed from the existing billing database."""
-    today = date.today()
-    period = request.args.get("period", "month")
-    if period == "quarter":
-        start_date = today - timedelta(days=90)
-        period_label = "Last 90 days"
-    elif period == "year":
-        fy_start_year = today.year if today.month >= 4 else today.year - 1
-        start_date = date(fy_start_year, 4, 1)
-        period_label = "This financial year"
-    elif period == "all":
-        start_date = None
-        period_label = "All time"
-    else:
-        period = "month"
-        start_date = today.replace(day=1)
-        period_label = "This month"
-
-    invoice_q = Invoice.query
-    if start_date:
-        invoice_q = invoice_q.filter(Invoice.invoice_date >= start_date)
-    period_invoices = invoice_q.order_by(Invoice.invoice_date.asc(), Invoice.id.asc()).all()
-
-    sales_total = sum((M(i.total) for i in period_invoices), Decimal("0.00"))
-    collected_total = sum((M(i.paid) for i in period_invoices), Decimal("0.00"))
-    outstanding_total = sum((max(Decimal("0.00"), M(i.total) - M(i.paid)) for i in period_invoices), Decimal("0.00"))
-    invoice_count = len(period_invoices)
-    collection_rate = (float(collected_total / sales_total * 100) if sales_total else 0)
-
-    # Monthly sales and collection chart for the most recent six months,
-    # independent of the selected KPI period.
-    month_starts = []
-    cursor = today.replace(day=1)
-    for _ in range(5, -1, -1):
-        y, m = cursor.year, cursor.month
-        month_starts.append(date(y, m, 1))
-        cursor = date(y - 1, 12, 1) if m == 1 else date(y, m - 1, 1)
-    chart_start = month_starts[0]
-    chart_invoices = Invoice.query.filter(Invoice.invoice_date >= chart_start).all()
-    chart = []
-    for month_start in month_starts:
-        next_month = date(month_start.year + (1 if month_start.month == 12 else 0),
-                          1 if month_start.month == 12 else month_start.month + 1, 1)
-        rows = [i for i in chart_invoices if i.invoice_date and month_start <= i.invoice_date < next_month]
-        chart.append({
-            "label": month_start.strftime("%b"),
-            "sales": float(sum((M(i.total) for i in rows), Decimal("0.00"))),
-            "collected": float(sum((M(i.paid) for i in rows), Decimal("0.00"))),
-        })
-    max_chart = max([max(x["sales"], x["collected"]) for x in chart] or [0]) or 1
-    for point in chart:
-        point["sales_pct"] = max(2, point["sales"] / max_chart * 100)
-        point["collected_pct"] = max(2, point["collected"] / max_chart * 100)
-
-    # Outstanding customers from invoice balances, not sample/demo rows.
-    due_by_customer = {}
-    for inv in period_invoices:
-        due = max(Decimal("0.00"), M(inv.total) - M(inv.paid))
-        if due:
-            due_by_customer[inv.party_name] = M(due_by_customer.get(inv.party_name, 0) + due)
-    top_due = sorted(due_by_customer.items(), key=lambda x: x[1], reverse=True)[:8]
-
-    # Best-selling products from actual invoice lines.
-    line_q = db.session.query(
-        InvoiceLine.name,
-        func.coalesce(func.sum(InvoiceLine.qty), 0),
-        func.coalesce(func.sum(InvoiceLine.basic - InvoiceLine.discount_amt + InvoiceLine.tax_amt), 0)
-    ).join(Invoice, Invoice.id == InvoiceLine.invoice_id)
-    if start_date:
-        line_q = line_q.filter(Invoice.invoice_date >= start_date)
-    best_products = [
-        {"name": name, "qty": float(qty or 0), "value": M(value or 0)}
-        for name, qty, value in line_q.group_by(InvoiceLine.name).order_by(
-            func.sum(InvoiceLine.basic - InvoiceLine.discount_amt + InvoiceLine.tax_amt).desc()
-        ).limit(8).all()
-    ]
-
-    items = Item.query.order_by(Item.name).all()
-    low_stock = [i for i in items if M(i.min_stock) > 0 and M(i.stock_qty) <= M(i.min_stock)]
-    total_stock_units = sum((M(i.stock_qty) for i in items), Decimal("0.00"))
-    stock_in_q = StockMovement.query.filter(StockMovement.movement_type == "PURCHASE")
-    if start_date:
-        stock_in_q = stock_in_q.filter(StockMovement.created_at >= datetime.combine(start_date, datetime.min.time()))
-    stock_in_movements = stock_in_q.order_by(StockMovement.created_at.desc()).all()
-    stock_in_units = sum((M(m.quantity) for m in stock_in_movements), Decimal("0.00"))
-
-    # GST values are read from saved invoice tax columns.
-    gst_cgst = sum((M(i.cgst) for i in period_invoices), Decimal("0.00"))
-    gst_sgst = sum((M(i.sgst) for i in period_invoices), Decimal("0.00"))
-    gst_igst = sum((M(i.igst) for i in period_invoices), Decimal("0.00"))
-    gst_total = gst_cgst + gst_sgst + gst_igst
-
-    # Payment mode split uses actual payment transactions.
-    payment_q = Payment.query.join(Invoice, Invoice.id == Payment.invoice_id)
-    if start_date:
-        payment_q = payment_q.filter(Payment.paid_on >= start_date)
-    mode_totals = {}
-    for payment in payment_q.all():
-        mode = (payment.mode or "Other").strip() or "Other"
-        mode_totals[mode] = M(mode_totals.get(mode, 0) + M(payment.amount))
-    payment_modes = sorted(mode_totals.items(), key=lambda x: x[1], reverse=True)
-
-    return render_template(
-        "analysis.html", period=period, period_label=period_label,
-        sales_total=sales_total, collected_total=collected_total,
-        outstanding_total=outstanding_total, invoice_count=invoice_count,
-        collection_rate=collection_rate, chart=chart, top_due=top_due,
-        best_products=best_products, low_stock=low_stock,
-        total_stock_units=total_stock_units, stock_in_units=stock_in_units,
-        stock_in_count=len(stock_in_movements), gst_cgst=gst_cgst,
-        gst_sgst=gst_sgst, gst_igst=gst_igst, gst_total=gst_total,
-        payment_modes=payment_modes, customer_count=Party.query.count(),
-        item_count=len(items), all_time_invoice_count=Invoice.query.count()
+    # This checks the actual database connection, not only whether Flask is running.
+    db.session.execute(text("SELECT 1"))
+    backend = db.engine.url.get_backend_name()
+    return jsonify(
+        status="ok",
+        database="connected",
+        backend=backend,
+        railway_postgres=(backend == "postgresql") if is_railway else None,
     )
 
-def invoice_form_data(inv=None):
-    return render_template("invoice_form.html",inv=inv,parties=Party.query.order_by(Party.name).all(),items=Item.query.order_by(Item.name).all(),company=company_row(),
-        next_bill_no=(inv.bill_no if inv else next_no(company_row().invoice_series,financial_year(date.today()))),
-        series=(inv.series if inv else company_row().invoice_series),fy=(inv.fy if inv else financial_year(date.today())))
-def save_invoice(inv=None):
-    c=company_row()
-    d=parse_optional_date(request.form.get("invoice_date")) or date.today()
-    fy=financial_year(d); series=clean_series(request.form.get("series") or c.invoice_series or "MP/B")
-    manual=(request.form.get("bill_no") or "").strip()
-    bill=int(manual) if manual else (inv.bill_no if inv and inv.fy==fy else next_no(series,fy,inv.id if inv else None))
-    if bill<1: raise ValueError("Invoice number must be greater than zero.")
-    duplicate=Invoice.query.filter_by(series=series,fy=fy,bill_no=bill).filter(Invoice.id!=inv.id if inv else True).first()
-    if duplicate: raise ValueError(f"Invoice number {invoice_number(series,fy,bill)} already exists.")
-    party=Party.query.get(int(request.form.get("party_id"))) if request.form.get("party_id") else None
-    pname=(party.name if party else request.form.get("party_name","").strip())
-    if not pname: raise ValueError("Customer name is required.")
-    old_lines = list(inv.lines) if inv else []
-    # Reverse stock deducted by the previous saved version before applying edits.
-    for old_line in old_lines:
-        if old_line.item_id:
-            old_item = db.session.get(Item, old_line.item_id)
-            if old_item:
-                old_item.stock_qty = M(old_item.stock_qty + M(old_line.qty))
-                db.session.add(StockMovement(item_id=old_item.id,movement_type="INVOICE_EDIT_REVERSAL",quantity=M(old_line.qty),reference=(inv.invoice_no if inv else ""),note="Stock restored before invoice edit"))
-    if inv:
-        inv.lines.clear()
-        inv.payments[:] = inv.payments[:]
-    else:
-        inv=Invoice()
-    inv.series=series; inv.fy=fy; inv.bill_no=bill; inv.invoice_no=invoice_number(series,fy,bill); inv.invoice_date=d
-    inv.party_id=party.id if party else None; inv.party_name=pname
-    inv.party_address=party.address if party else request.form.get("party_address","")
-    inv.party_phone=party.phone if party else request.form.get("party_phone","")
-    inv.party_gstin=party.gstin if party else request.form.get("party_gstin","")
-    inv.party_state=party.state if party else request.form.get("party_state","Mizoram")
-    inv.party_state_code=party.state_code if party else request.form.get("party_state_code","15")
-    inv.buyer_order_no=request.form.get("buyer_order_no",""); inv.buyer_order_date=parse_optional_date(request.form.get("buyer_order_date"))
-    inv.delivery_note_no=request.form.get("delivery_note_no",""); inv.delivery_note_date=parse_optional_date(request.form.get("delivery_note_date"))
-    inv.destination=request.form.get("destination",""); inv.delivery_remark=request.form.get("delivery_remark","")
-    inv.narration=request.form.get("narration","")
-    inv.inter_state=(inv.party_state_code or "15") != (c.state_code or "15")
-    inv.other_charges=M(request.form.get("other_charges"))
-    inv.discount_total=Decimal("0"); inv.taxable=Decimal("0"); inv.cgst=Decimal("0"); inv.sgst=Decimal("0"); inv.igst=Decimal("0")
-    names=request.form.getlist("line_name[]"); hsns=request.form.getlist("line_hsn[]"); qtys=request.form.getlist("line_qty[]")
-    units=request.form.getlist("line_unit[]"); prices=request.form.getlist("line_price[]"); rates=request.form.getlist("line_gst[]"); discounts=request.form.getlist("line_discount[]"); item_ids=request.form.getlist("line_item_id[]")
-    for idx,name in enumerate(names):
-        if not name.strip(): continue
-        qty=D(qtys[idx]); price=M(prices[idx]); rate=M(rates[idx]); disc=M(discounts[idx] if idx<len(discounts) else 0)
-        if qty != qty.to_integral_value():
-            raise ValueError(f"Quantity for {name.strip()} must be a whole number (1, 2, 3...).")
-        if qty<=0: continue
-        # Entered rate is GST-inclusive. The printed Multi Plaza reference
-        # rounds the taxable value to a whole rupee and balances GST against
-        # the inclusive line total (e.g. ₹2,500 @18% -> taxable ₹2,119,
-        # CGST ₹190.50 + SGST ₹190.50).
-        divisor = Decimal("1") + (rate / Decimal("100"))
-        raw_basic = (qty*price)/divisor if divisor else qty*price
-        basic = raw_basic.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-        discount=M(basic*disc/100)
-        taxable=M(basic-discount)
-        discounted_gross=M((qty*price) - (discount * divisor))
-        tax=M(discounted_gross-taxable)
-        selected_item_id = int(item_ids[idx]) if idx < len(item_ids) and item_ids[idx].strip().isdigit() else None
-        selected_item = db.session.get(Item, selected_item_id) if selected_item_id else None
-        if selected_item:
-            if M(selected_item.stock_qty) < qty:
-                raise ValueError(f"Insufficient stock for {selected_item.name}. Available: {selected_item.stock_qty}, required: {qty}.")
-            selected_item.stock_qty = M(selected_item.stock_qty - qty)
-            db.session.add(StockMovement(item_id=selected_item.id,movement_type="INVOICE_OUT",quantity=-qty,reference=inv.invoice_no,note="Invoice stock issue"))
-        inv.lines.append(InvoiceLine(sr_no=len(inv.lines)+1,item_id=(selected_item.id if selected_item else None),name=name.strip(),hsn=hsns[idx] if idx<len(hsns) else "",qty=qty,unit=units[idx] if idx<len(units) else "Pcs",price=price,tax_rate=rate,basic=basic,discount_amt=discount,tax_amt=tax))
-        inv.discount_total+=discount; inv.taxable+=taxable
-        if inv.inter_state: inv.igst+=tax
-        else:
-            half=M(tax/2); inv.cgst+=half; inv.sgst+=tax-half
-    raw_total=M(inv.taxable+inv.cgst+inv.sgst+inv.igst+inv.other_charges)
-    rounded=raw_total.quantize(Decimal("1"),rounding=ROUND_HALF_UP)
-    inv.round_off=M(rounded-raw_total); inv.total=rounded
-    if inv.id is None: db.session.add(inv)
-    db.session.flush()
-    if not inv.payments: inv.paid=Decimal("0")
-    db.session.commit()
-    return inv
 
-@app.route("/invoices/new",methods=["GET","POST"])
-def new_invoice():
-    if request.method=="POST":
-        try:
-            inv=save_invoice(); flash("Invoice created successfully.","success"); return redirect(url_for("invoice_view",invoice_id=inv.id))
-        except Exception as e: db.session.rollback(); flash(str(e),"error")
-    return invoice_form_data()
-@app.get("/invoices")
-def invoices():
-    return render_template("invoices.html",invoices=Invoice.query.order_by(Invoice.id.desc()).all())
-@app.route("/invoices/<int:invoice_id>/edit",methods=["GET","POST"])
-def edit_invoice(invoice_id):
-    inv=db.get_or_404(Invoice,invoice_id)
-    if request.method=="POST":
-        try:
-            save_invoice(inv); flash("Invoice updated.","success"); return redirect(url_for("invoice_view",invoice_id=inv.id))
-        except Exception as e: db.session.rollback(); flash(str(e),"error")
-    return invoice_form_data(inv)
-@app.get("/invoices/<int:invoice_id>")
-def invoice_view(invoice_id):
-    inv = db.get_or_404(Invoice, invoice_id)
-    lines = list(inv.lines)
-    tax_rows, hsn_rows, hsn_total = invoice_print_summaries(inv, lines)
-    # Recalculate the displayed grand total from the saved invoice components.
-    # This prevents older records with a stale `total` field from showing a
-    # total that disagrees with the taxable value and GST summary.
-    display_total = M(M(inv.taxable) + M(inv.cgst) + M(inv.sgst) +
-                      M(inv.igst) + M(inv.other_charges) + M(inv.round_off))
-    return render_template(
-        "invoice_preview.html", inv=inv, company=company_row(), lines=lines,
-        tax_rows=tax_rows, hsn_rows=hsn_rows, hsn_total=hsn_total,
-        display_total=display_total,
-    )
-@app.post("/invoices/<int:invoice_id>/delete")
-def delete_invoice(invoice_id):
-    inv=db.get_or_404(Invoice,invoice_id)
-    for line in inv.lines:
-        if line.item_id:
-            item=db.session.get(Item,line.item_id)
-            if item:
-                item.stock_qty=M(item.stock_qty+M(line.qty))
-                db.session.add(StockMovement(item_id=item.id,movement_type="INVOICE_DELETE_REVERSAL",quantity=M(line.qty),reference=inv.invoice_no,note="Stock restored after invoice deletion"))
-    db.session.delete(inv); db.session.commit(); flash("Invoice deleted and linked stock restored.","success"); return redirect(url_for("invoices"))
-@app.post("/invoices/<int:invoice_id>/payments")
-def add_payment(invoice_id):
-    inv=db.get_or_404(Invoice,invoice_id); amount=M(request.form.get("amount"))
-    if amount<=0: flash("Enter a valid payment.","error")
-    elif amount>M(inv.total)-M(inv.paid): flash("Payment cannot exceed outstanding balance.","error")
-    else:
-        inv.payments.append(Payment(amount=amount,paid_on=parse_optional_date(request.form.get("paid_on")) or date.today(),mode=request.form.get("mode","Cash"),reference=request.form.get("reference","")))
-        inv.paid=M(inv.paid+amount); db.session.commit(); flash("Payment recorded.","success")
-    return redirect(url_for("invoice_view",invoice_id=invoice_id))
-
-def run_schema_migrations():
-    """Serialize and apply additive, idempotent schema upgrades safely."""
-    from sqlalchemy import inspect
-    from sqlalchemy.sql.sqltypes import NullType
-
-    engine = db.engine
-    dialect = engine.dialect
-    preparer = dialect.identifier_preparer
-    # A transaction-scoped advisory lock prevents multiple Gunicorn workers
-    # from trying to create/alter the same schema at the same time.
-    with engine.begin() as conn:
-        if dialect.name == "postgresql":
-            conn.execute(text("SELECT pg_advisory_xact_lock(7412058301)"))
-        db.metadata.create_all(bind=conn)
-        inspector = inspect(conn)
-        existing_tables = set(inspector.get_table_names())
-        for table in db.metadata.sorted_tables:
-            if table.name not in existing_tables:
-                continue
-            existing_columns = {col["name"] for col in inspect(conn).get_columns(table.name)}
-            for column in table.columns:
-                if column.name in existing_columns or isinstance(column.type, NullType):
-                    continue
-                table_sql = preparer.quote(table.name)
-                column_sql = preparer.quote(column.name)
-                type_sql = column.type.compile(dialect=dialect)
-                if dialect.name == "postgresql":
-                    sql = f"ALTER TABLE {table_sql} ADD COLUMN IF NOT EXISTS {column_sql} {type_sql}"
-                else:
-                    sql = f"ALTER TABLE {table_sql} ADD COLUMN {column_sql} {type_sql}"
-                conn.execute(text(sql))
-                existing_columns.add(column.name)
-
-        # Backfill fields introduced after older invoices were already stored.
-        if "invoice" in existing_tables:
-            cols = {col["name"] for col in inspect(conn).get_columns("invoice")}
-            required = {"id", "invoice_date", "series", "fy", "bill_no"}
-            if required.issubset(cols):
-                rows = conn.execute(text(
-                    "SELECT id, invoice_date, series, fy, bill_no FROM invoice ORDER BY id"
-                )).mappings().all()
-                normalized = []
-                counters = {}
-                for row in rows:
-                    inv_date = row["invoice_date"] or date.today()
-                    year = inv_date.year if inv_date.month >= 4 else inv_date.year - 1
-                    fy_value = f"{str(year)[-2:]}-{str(year + 1)[-2:]}"
-                    series_value = clean_series(row["series"] or "MP/B")
-                    fy_value = row["fy"] or fy_value
-                    key = (series_value, fy_value)
-                    current = int(row["bill_no"]) if row["bill_no"] is not None else 0
-                    if current > 0:
-                        counters[key] = max(counters.get(key, 0), current)
-                    normalized.append((row, key, current))
-                for row, key, current in normalized:
-                    if current < 1:
-                        counters[key] = counters.get(key, 0) + 1
-                        current = counters[key]
-                    conn.execute(text(
-                        "UPDATE invoice SET series=:series, fy=:fy, bill_no=:bill_no WHERE id=:id"
-                    ), {"series": key[0], "fy": key[1], "bill_no": current, "id": row["id"]})
-
-        if "item" in existing_tables:
-            item_cols = {col["name"] for col in inspect(conn).get_columns("item")}
-            if {"stock_qty", "min_stock"}.issubset(item_cols):
-                conn.execute(text("UPDATE item SET stock_qty=0 WHERE stock_qty IS NULL"))
-                conn.execute(text("UPDATE item SET min_stock=0 WHERE min_stock IS NULL"))
-        if "company" in existing_tables:
-            cols = {col["name"] for col in inspect(conn).get_columns("company")}
-            if "invoice_series" in cols:
-                conn.execute(text(
-                    "UPDATE company SET invoice_series='MP/B' "
-                    "WHERE invoice_series IS NULL OR invoice_series=''"
-                ))
-
-with app.app_context():
-    if not app.config.get("DB_SETUP_MISSING"):
-        run_schema_migrations()
-        company_row()
-
-if __name__=="__main__":
-    app.run(host="0.0.0.0",port=int(os.getenv("PORT",5000)))
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
