@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block content %}
+<h1>Items / Inventory</h1>
+<section class="panel"><h2>Add Item</h2><form method="post" class="formgrid">
+<label>Item / Service Name *<input name="name" required></label><label>HSN/SAC<input name="hsn"></label><label>Unit<input name="unit" value="Pcs"></label>
+<label>Sale Price (₹, incl. GST)<input name="price" type="number" step=".01" value="0"></label><label>GST %<input name="gst_rate" type="number" step=".01" value="18"></label>
+<label>Opening Stock<input name="opening_stock" type="number" step="1" min="0" value="0"></label><label>Minimum Stock Alert<input name="min_stock" type="number" step="1" min="0" value="0"></label>
+<button class="btn">Save Item</button></form></section>
+<section class="panel"><div class="between"><h2>Inventory Stock</h2><a class="btn" href="/stock-in">+ Stock In / Purchase</a></div>
+<label class="purchase-search-label">Search inventory item<input id="inventorySearch" type="search" placeholder="Type item name, HSN or code..." autocomplete="off"></label>
+<div class="tablewrap"><table id="inventoryTable"><thead><tr><th>Name</th><th>HSN</th><th>Unit</th><th>Rate</th><th>Available</th><th>Minimum</th><th>Status</th><th>Action</th></tr></thead><tbody>
+{% for i in items %}<tr class="inventory-row"><td>{{i.name}}</td><td>{{i.hsn}}</td><td>{{i.unit}}</td><td>₹{{inr(i.price)}}</td><td>{{i.stock_qty|int}}</td><td><form method="post" action="/items/{{i.id}}/stock-settings" class="inline-stock-setting"><input name="min_stock" type="number" min="0" step="1" value="{{i.min_stock|int}}" aria-label="Minimum stock for {{i.name}}"><button class="btn secondary">Save</button></form></td><td>{% if i.min_stock>0 and i.stock_qty<=i.min_stock %}<span class="stock-low">LOW STOCK</span>{% else %}<span class="stock-ok">In Stock</span>{% endif %}</td><td><form method="post" action="/items/{{i.id}}/delete" onsubmit="return confirm('Delete {{i.name}}? Items used in invoices or stock history cannot be deleted.')"><button class="btn danger" type="submit">Delete</button></form></td></tr>
+{% else %}<tr><td colspan="8">No items yet.</td></tr>{% endfor %}</tbody></table></div></section>
+<script>
+(function(){
+ const input=document.getElementById('inventorySearch');
+ const rows=[...document.querySelectorAll('#inventoryTable .inventory-row')];
+ input?.addEventListener('input',()=>{
+   const q=input.value.trim().toLowerCase();
+   rows.forEach(row=>row.hidden=!row.textContent.toLowerCase().includes(q));
+ });
+})();
+</script>
+{% endblock %}

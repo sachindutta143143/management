@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Business Analysis | Multi Plaza{% endblock %}
+{% block content %}
+<div class="analysis-head">
+  <div><div class="analysis-kicker">MULTI PLAZA · LIVE DATABASE</div><h1>Business Analysis</h1><p>Invoices, payments, customers, products and stock — actual saved records.</p></div>
+  <form class="period-form" method="get"><label for="period">Period</label><select id="period" name="period" onchange="this.form.submit()"><option value="month" {{'selected' if period=='month'}}>This month</option><option value="quarter" {{'selected' if period=='quarter'}}>Last 90 days</option><option value="year" {{'selected' if period=='year'}}>This financial year</option><option value="all" {{'selected' if period=='all'}}>All time</option></select></form>
+</div>
+<div class="live-note"><span class="live-dot"></span> Live database report <span>·</span> {{period_label}}</div>
+<section class="analysis-kpis">
+  <article class="analysis-card"><div class="kpi-label">Sales</div><div class="kpi-value">₹{{inr(sales_total)}}</div><div class="kpi-foot">{{invoice_count}} invoices in selected period</div></article>
+  <article class="analysis-card"><div class="kpi-label">Collected</div><div class="kpi-value green">₹{{inr(collected_total)}}</div><div class="kpi-foot">{{'%.1f'|format(collection_rate)}}% of sales</div></article>
+  <article class="analysis-card"><div class="kpi-label">Outstanding</div><div class="kpi-value red">₹{{inr(outstanding_total)}}</div><div class="kpi-foot">Unpaid invoice balance</div></article>
+  <article class="analysis-card"><div class="kpi-label">Invoices</div><div class="kpi-value">{{invoice_count}}</div><div class="kpi-foot">{{customer_count}} customers · {{item_count}} items total</div></article>
+</section>
+<section class="analysis-columns">
+  <article class="analysis-panel"><div class="analysis-panel-title"><div><h2>Sales & Collection Trend</h2><p>Last six calendar months · ₹</p></div></div>
+    <div class="trend-legend"><span><i class="sales-key"></i>Sales</span><span><i class="collection-key"></i>Collected</span></div>
+    <div class="trend-chart">{% for p in chart %}<div class="trend-col"><div class="trend-bars"><div class="trend-bar sales-bar" style="height:{{p.sales_pct}}%" title="Sales ₹{{inr(p.sales)}}"></div><div class="trend-bar collected-bar" style="height:{{p.collected_pct}}%" title="Collected ₹{{inr(p.collected)}}"></div></div><span>{{p.label}}</span></div>{% endfor %}</div>
+    <div class="chart-caption">Chart values are calculated from saved invoice totals and payment balances.</div>
+  </article>
+  <article class="analysis-panel"><div class="analysis-panel-title"><div><h2>Payment Modes</h2><p>Actual payment entries</p></div></div>
+    {% if payment_modes %}<div class="analysis-list">{% for mode,amount in payment_modes %}<div class="analysis-list-row"><span>{{mode}}</span><b>₹{{inr(amount)}}</b></div>{% endfor %}</div>{% else %}<div class="empty-state">No payment transactions recorded for this period.</div>{% endif %}
+  </article>
+</section>
+<section class="analysis-columns">
+  <article class="analysis-panel"><div class="analysis-panel-title"><div><h2>Top Outstanding Customers</h2><p>Highest unpaid balances</p></div></div>
+    {% if top_due %}<div class="analysis-table-wrap"><table class="analysis-table"><thead><tr><th>Customer</th><th class="num">Due</th></tr></thead><tbody>{% for name,amount in top_due %}<tr><td>{{name}}</td><td class="num due-text">₹{{inr(amount)}}</td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="empty-state">No outstanding balance in this period.</div>{% endif %}
+  </article>
+  <article class="analysis-panel"><div class="analysis-panel-title"><div><h2>Best Selling Products</h2><p>By billed value</p></div></div>
+    {% if best_products %}<div class="analysis-list">{% for p in best_products %}<div class="analysis-list-row product-row"><div><b>{{p.name}}</b><small>{{p.qty|int}} units billed</small></div><strong>₹{{inr(p.value)}}</strong></div>{% endfor %}</div>{% else %}<div class="empty-state">No invoice item data for this period.</div>{% endif %}
+  </article>
+</section>
+<section class="analysis-columns">
+  <article class="analysis-panel"><div class="analysis-panel-title"><div><h2>Stock Overview</h2><p>Current inventory and selected-period stock-in</p></div><a class="analysis-link" href="/stock-in">Open Stock In</a></div>
+    <div class="stock-metrics"><div><span>Current stock units</span><b>{{total_stock_units|int}}</b></div><div><span>Stock-in units</span><b>{{stock_in_units|int}}</b></div><div><span>Stock-in entries</span><b>{{stock_in_count}}</b></div></div>
+    {% if low_stock %}<h3 class="subheading">Low stock alerts</h3><div class="analysis-list">{% for item in low_stock[:8] %}<div class="analysis-list-row"><span>{{item.name}} <small>· min {{item.min_stock|int}}</small></span><b class="due-text">{{item.stock_qty|int}} left</b></div>{% endfor %}</div>{% else %}<div class="stock-ok-note">No low-stock alerts based on configured minimum levels.</div>{% endif %}
+  </article>
+  <article class="analysis-panel"><div class="analysis-panel-title"><div><h2>GST Summary</h2><p>Tax from saved invoices</p></div></div>
+    <div class="gst-total"><span>Total GST</span><b>₹{{inr(gst_total)}}</b></div>
+    <div class="analysis-list"><div class="analysis-list-row"><span>CGST</span><b>₹{{inr(gst_cgst)}}</b></div><div class="analysis-list-row"><span>SGST</span><b>₹{{inr(gst_sgst)}}</b></div><div class="analysis-list-row"><span>IGST</span><b>₹{{inr(gst_igst)}}</b></div></div>
+    <p class="chart-caption">Profit is not shown because the current stock-in records do not store purchase cost.</p>
+  </article>
+</section>
+<div class="analysis-bottom"><span>Report source: Multi Plaza PostgreSQL records</span><button class="btn" type="button" onclick="window.print()">Print Analysis</button></div>
+{% endblock %}

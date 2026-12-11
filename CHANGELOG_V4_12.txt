@@ -1,0 +1,8 @@
+Multi Plaza v4.12 — Invoice Payment + WhatsApp Share
+
+- Invoice list: added Record payment shortcut for each invoice (opens that invoice's Payments section).
+- Invoice list: added WhatsApp Share for each invoice, with invoice/customer/total/paid/balance and invoice URL.
+- Invoice preview: added payment summary, payment history and record-payment form.
+- Payment saves through existing /invoices/<id>/payments route and updates invoice paid balance.
+- Invoice preview: added WhatsApp share action.
+- No database schema changes.

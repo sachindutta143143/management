@@ -1,0 +1,14 @@
+MULTI PLAZA v4.9 – Separate Border Print Fix
+
+Changes:
+- Replaced collapsed-border painting for invoice tables with a separate-border grid.
+- Blank item filler row keeps vertical borders but suppresses horizontal rules.
+- Explicitly redraws the top edge of tax footer and the outer table frame.
+- Applies the same deterministic border model to item, HSN, TOTAL and SAY tables.
+- Cache key updated to v4.9.0.
+- No database/schema changes and no invoice data changes.
+
+Validation:
+- Python syntax and Jinja template syntax are checked.
+- This patch addresses the border painting mechanism seen in the supplied v4.8 preview/print photos.
+- Railway deployment and physical Konica Minolta output are not verified here.

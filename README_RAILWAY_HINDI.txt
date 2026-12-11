@@ -90,3 +90,29 @@ VERSION 4.0 CHANGES
 - Invoice item table vertical space increased to better match the supplied A4 reference layout.
 
 IMPORTANT: Keep the existing Railway PostgreSQL database. Do not reset or delete it.
+
+
+v4.6: Invoice preview/print alignment update. Database reset ki zaroorat nahi.
+
+v4.8 PRINT FIX:
+- GitHub me ZIP ke project files replace karke commit/push karein.
+- Railway redeploy hone dein.
+- Database reset/delete na karein.
+- Chrome print dialog: Paper A4, Portrait, Scale 100%/Default, Margins Default, Headers/Footers OFF.
+- Pehle Original only print karke test karein.
+
+
+V4.11 UPDATE:
+- Stock In ke baad Business Analysis menu add hua hai.
+- Analysis live PostgreSQL records se calculate hota hai; demo figures nahi.
+- Mobile-friendly layout aur PWA Install App support add hai.
+- Android Chrome mein website open karke menu se Install app / Add to Home screen karein.
+- Database ya Railway volume reset/delete NA karein.
+- Profit report abhi nahi dikhaya gaya kyunki Stock In mein purchase cost save nahi hota.
+
+
+V4.12 UPDATE:
+- Invoice list mein har invoice ke saamne Record payment aur WhatsApp Share.
+- Invoice Preview ke neeche payment history aur Record New Payment form.
+- WhatsApp share mein invoice number, customer, total, paid, balance aur invoice link jayega.
+- Database schema change nahi hai. Existing Railway database ko reset nahi karna.

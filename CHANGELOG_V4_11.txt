@@ -1,0 +1,19 @@
+Multi Plaza v4.11 — PWA + Live Business Analysis
+
+- Added /analysis after Stock In in the main navigation.
+- Analysis values are calculated from existing PostgreSQL records:
+  invoices, payments, invoice lines, parties, items and stock movements.
+- Added period filters: this month, last 90 days, current financial year, all time.
+- Added sales/collection trend, outstanding customers, best-selling products,
+  payment-mode totals, current stock/stock-in overview, low-stock alerts and GST totals.
+- No sample/demo figures are used.
+- Profit is intentionally not calculated because current stock-in entries do not store purchase cost.
+- Added PWA manifest, app icons, service worker and Install App prompt.
+- Added mobile navigation and responsive layouts.
+- Live business pages are excluded from service-worker caching to avoid stale invoice/stock/payment data.
+
+Install:
+1. Replace project files from this ZIP in GitHub.
+2. Keep existing Railway DATABASE_URL and PostgreSQL volume untouched.
+3. Redeploy.
+4. Open the HTTPS website on Android Chrome > menu > Install app / Add to Home screen.

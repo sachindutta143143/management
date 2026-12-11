@@ -1,0 +1,11 @@
+MULTI PLAZA v4.7 – Print compositor stability fix
+
+- A4 with 5mm safe page margins; invoice width 200mm and inner table width 190mm.
+- Removed print-time visibility hiding; non-invoice page elements are display:none.
+- Removed fixed 297mm height and overflow clipping from print invoice.
+- Reasserted solid borders for item and HSN tables in print.
+- Preview and print share the same 190mm invoice content width.
+- Added stylesheet cache-busting and deterministic pre-print copy selection.
+- No database or invoice data changes.
+
+Print dialog recommendation: A4, Portrait, Scale 100% / Default, Margins Default (5mm CSS page margin), Headers and footers OFF.

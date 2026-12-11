@@ -1,0 +1,8 @@
+Multi Plaza v4.14 — PDF dimensions and invoice border correction
+
+- PDF export clone now overrides the fixed A4 screen page height and the page-break-after rule, preventing the trailing blank page.
+- PDF clone is constrained to a 190mm border-box width with 5mm PDF margins to prevent right-edge clipping.
+- PDF pagebreak insertion is disabled for this single Original-copy export.
+- Invoice preview/print/PDF table grids now use a consistent collapsed 0.25mm border to avoid doubled dark vertical rules.
+- Existing three-copy browser printing still retains intentional page breaks between selected copies.
+- No database changes.

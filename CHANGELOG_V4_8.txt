@@ -1,0 +1,32 @@
+MULTI PLAZA v4.8 – Print Border & Column Alignment Fix
+
+Observed problem in v4.7:
+- Empty filler cells did not reliably paint all vertical rules in browser/driver print output.
+- Item-table fixed millimetre column totals were wider than the actual bordered inner width.
+- Tax footer used colspan=2, removing the vertical rule between Sl No and Description.
+- Total and Say were separate div/grid layouts rather than the same table column grid.
+- Existing CSS had accumulated overrides; the stylesheet cache key was still v4.7.
+
+Changes:
+1. Replaced item table column widths with percentage widths totaling exactly 100%.
+2. Added non-breaking spaces in every blank filler cell to force empty-cell border painting.
+3. Changed each taxable/tax row to explicit 8 cells so every column boundary remains aligned.
+4. Replaced TOTAL and SAY CSS-grid/flex rows with HTML tables using the exact same 8-column grid as the item table.
+5. Replaced HSN summary widths with percentage widths totaling exactly 100%.
+6. Added strong black borders for item and HSN tables and their blank area.
+7. Kept Round Off out of the separate visible table row; its amount remains included in the grand total.
+8. Screen and print use the same 200mm x 287mm printable sheet inside A4 with 5mm @page margins.
+9. Updated stylesheet cache key to v4.8.0 to prevent the browser from using cached older CSS.
+
+Validation performed:
+- Python compile: PASS
+- Jinja template compile: PASS
+- Chromium print-media render: PASS
+- Generated A4 PDF: exactly 1 page for Original copy
+- Required text sections present in generated PDF: PASS
+- All 8 item table cell columns rendered in the blank filler area: visually verified in generated Chromium render
+
+Not performed:
+- No live Railway deployment.
+- No physical Konica Minolta print test. Actual paper output still needs user-side confirmation.
+No database schema changes or data deletions were made.

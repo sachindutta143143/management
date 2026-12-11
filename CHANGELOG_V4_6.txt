@@ -1,0 +1,11 @@
+MULTI PLAZA v4.6 – Invoice print/preview alignment fix
+
+- Uses one A4 portrait geometry for screen preview and browser print.
+- Keeps the item table on the reference 8-column grid.
+- Removes the separate Round Off display row (rounding remains in invoice totals).
+- Adds the 0 entry in the GST-rate position on the TOTAL line, matching the paper reference.
+- Keeps sequential Sl No values from the item loop.
+- Uses the same table and footer geometry for preview and print.
+- Hides application UI while printing and prints only selected invoice copies.
+
+No database schema or invoice/payment data changes.
